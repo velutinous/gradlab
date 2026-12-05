@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gradlab: a tiny language model writing in your browser</title>
+<meta name="description" content="A small GPT-style language model, built and trained from scratch, writing Shakespeare-flavoured text in your browser. See which letters it looks at as it writes.">
+<meta property="og:title" content="gradlab: a tiny language model writing in your browser">
+<meta property="og:description" content="A small GPT-style model, built and trained from scratch. Watch it write, and see what it pays attention to.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://velutinous.github.io/gradlab/social-write.png">
+<meta property="og:url" content="https://velutinous.github.io/gradlab/write.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='44' fill='%237F5AF0'/><circle cx='50' cy='50' r='20' fill='%232CB67D'/></svg>">
+<style>
+  :root { --bg:#0d0d14; --panel:#16161f; --line:#ffffff1a; --text:#e6e6f0; --muted:#9a9ab0; --purple:#7F5AF0; --green:#2CB67D; }
+  * { box-sizing: border-box; }
+  body { margin:0; color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh;
+    background: radial-gradient(circle at 12% 0%, #7f5af02e, transparent 42%), radial-gradient(circle at 92% 8%, #2cb67d24, transparent 40%), var(--bg); }
+  main { max-width:1080px; margin:0 auto; padding:40px 20px 64px; }
+  nav { font-size:14px; margin-bottom:18px; }
+  h1 { font-size:clamp(30px,5vw,46px); line-height:1.1; margin:0 0 10px; letter-spacing:-0.02em; }
+  h1 span { background:linear-gradient(90deg,var(--purple),var(--green)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lede { color:var(--muted); max-width:700px; margin:0 0 28px; }
+  a { color:#a78bfa; }
+  .lab { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:18px; align-items:start; }
+  @media (max-width:900px) { .lab { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 14px; }
+  label { display:block; font-size:14px; margin:0 0 12px; }
+  label span.v { float:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+  input[type=text] { width:100%; margin-top:6px; background:#0d0d14; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font:inherit; }
+  input[type=range] { width:100%; margin-top:6px; accent-color:var(--purple); }
+  .buttons { display:flex; gap:8px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:600; border-radius:10px; border:1px solid var(--line); background:#0d0d14; color:var(--text); padding:9px 14px; cursor:pointer; }
+  button.primary { background:var(--purple); border-color:var(--purple); color:#fff; flex:1; }
+  button:hover { filter:brightness(1.15); }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  #page { min-height:300px; max-height:460px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:17px/1.65 ui-serif,Georgia,"Times New Roman",serif; background:#0d0d14; border:1px solid var(--line); border-radius:10px; padding:18px 20px; }
+  #page .prompt { color:var(--muted); }
+  #page .cursor { display:inline-block; width:9px; height:1.05em; vertical-align:text-bottom; background:var(--green); }
+  h3 { font-size:15px; margin:18px 0 6px; }
+  #focus { font:16px/1.9 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; background:#0d0d14; border:1px solid var(--line); border-radius:10px; padding:12px 14px; min-height:64px; }
+  #focus span { border-radius:3px; padding:2px 0; }
+  #focus .next { outline:2px solid var(--green); outline-offset:1px; padding:2px 3px; margin-left:3px; }
+  .note { font-size:13px; color:var(--muted); margin:10px 0 0; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  th, td { text-align:right; padding:4px 6px; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:500; }
+  .facts { margin:0 0 14px; padding:0; list-style:none; font-size:14px; }
+  .facts li { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--line); }
+  .facts b { font-variant-numeric:tabular-nums; }
+  footer { margin-top:32px; color:var(--muted); font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <nav><a href="./">← The network playground</a></nav>
+  <h1>A tiny language model, <span>writing</span></h1>
+  <p class="lede">This is a small GPT-style model built on <a href="https://github.com/velutinous/gradlab">gradlab</a>, an engine written from scratch. It read 300,000 characters of Shakespeare and learned one thing: to guess the next letter. It is running in your browser now, with no server.</p>
+
+  <div class="lab">
+    <div class="panel">
+      <h2>What it writes</h2>
+      <div id="page" aria-live="off"><span class="prompt" id="promptText"></span><span id="written"></span><span class="cursor" id="cursor" hidden></span></div>
+      <h3>What it is looking at</h3>
+      <div id="focus" role="img" aria-label="The most recent characters, shaded by how much attention the model paid to each when choosing the next one"></div>
+      <p class="note">Brighter letters are the ones the model paid most attention to when it chose the letter in the green box. It can only look back 48 characters.</p>
+    </div>
+
+    <form class="panel" onsubmit="return false">
+      <h2>Try it</h2>
+      <label for="prompt">Start it off with
+        <input id="prompt" type="text" value="ROMEO:" maxlength="80" autocomplete="off">
+      </label>
+      <label for="temperature">Creativity <span class="v" id="temperatureV"></span>
+        <input id="temperature" type="range" min="0.2" max="1.5" step="0.05" value="0.8">
+      </label>
+      <div class="buttons">
+        <button class="primary" id="write" type="button" disabled>Loading…</button>
+        <button id="clear" type="button">Clear</button>
+      </div>
+      <p class="note">Low creativity repeats safe, common words. High creativity takes risks and invents more.</p>
+
+      <h2 style="margin-top:22px">About this model</h2>
+      <ul class="facts" id="facts"></ul>
+      <table aria-label="Loss during training">
+        <thead><tr><th>Training step</th><th>Loss</th><th>Unseen text</th></tr></thead>
+        <tbody id="log"></tbody>
+      </table>
+      <p class="note">Loss is how surprised the model is by the real next letter. Pure guessing scores about 4.1. "Unseen text" is a tenth of the plays that it never trained on.</p>
+    </form>
+  </div>
+
+  <footer>It has learned spelling, line breaks and the rhythm of a script. It has not learned meaning: with about a hundred thousand parameters, against billions in a modern assistant, it writes convincing nonsense. Built with <a href="https://github.com/velutinous/gradlab">gradlab</a>.</footer>
+</main>
+
+<script type="module">
+import { TinyGPT, CharTokenizer, softmaxRows } from "./lib/index.js";
+
+const $ = (id) => document.getElementById(id);
+const page = $("page"), written = $("written"), focus = $("focus"), button = $("write");
+let model, tokenizer, tokens = [], writing = false;
+
+const label = () => ($("temperatureV").textContent = (+$("temperature").value).toFixed(2));
+$("temperature").addEventListener("input", label);
+label();
+
+function reset() {
+  const prompt = $("prompt").value || "\n";
+  tokens = tokenizer.encode(prompt);
+  if (!tokens.length) tokens = tokenizer.encode("\n");
+  $("promptText").textContent = tokenizer.decode(tokens);
+  written.textContent = "";
+  focus.textContent = "";
+}
+
+/** Choose one more character, and report which earlier characters the last layer attended to. */
+function writeOne() {
+  const recent = tokens.slice(-model.config.context);
+  const record = [];
+  const logits = model.forward(recent, record);
+  const temperature = +$("temperature").value;
+  const probs = softmaxRows(logits.data.slice((logits.rows - 1) * logits.cols).map((v) => v / temperature), 1, logits.cols);
+  let pick = Math.random(), token = 0;
+  while (token < probs.length - 1 && (pick -= probs[token]) > 0) token++;
+
+  // Average the final layer's heads: the last row says where the model looked for this choice.
+  const heads = record.slice(-model.config.heads), n = recent.length, weight = new Float64Array(n);
+  for (const h of heads) for (let c = 0; c < n; c++) weight[c] += h.data[(n - 1) * n + c] / heads.length;
+  tokens.push(token);
+  return { token, recent, weight };
+}
+
+function showFocus({ token, recent, weight }) {
+  const top = Math.max(...weight);
+  const show = (t) => { const c = tokenizer.chars[t]; return c === "\n" ? "↵" : c; };
+  const spans = recent.map((t, i) => {
+    const span = document.createElement("span");
+    span.textContent = show(t);
+    span.style.background = `rgba(127, 90, 240, ${(weight[i] / top * 0.9).toFixed(3)})`;
+    return span;
+  });
+  const next = document.createElement("span");
+  next.className = "next";
+  next.textContent = show(token);
+  focus.replaceChildren(...spans, next);
+}
+
+function frame() {
+  if (!writing) return;
+  let last;
+  for (let i = 0; i < 2; i++) { last = writeOne(); written.textContent += tokenizer.chars[last.token]; }
+  showFocus(last);
+  page.scrollTop = page.scrollHeight;
+  if (written.textContent.length >= 1500) return stop();
+  requestAnimationFrame(frame);
+}
+
+function stop() { writing = false; button.textContent = "Keep writing"; $("cursor").hidden = true; page.setAttribute("aria-live", "polite"); }
+function start() {
+  if (!tokens.length || written.textContent.length >= 1500) reset();
+  writing = true; button.textContent = "Stop"; $("cursor").hidden = false; page.setAttribute("aria-live", "off");
+  requestAnimationFrame(frame);
+}
+
+button.addEventListener("click", () => (writing ? stop() : start()));
+$("clear").addEventListener("click", () => { stop(); reset(); button.textContent = "Write"; });
+$("prompt").addEventListener("input", () => { stop(); reset(); button.textContent = "Write"; });
+
+try {
+  const saved = await (await fetch("./models/shakespeare.json")).json();
+  tokenizer = new CharTokenizer(saved.chars);
+  model = TinyGPT.fromJSON(saved);
+  const fact = (name, value) => { const li = document.createElement("li"); const b = document.createElement("b"); li.textContent = name; b.textContent = value; li.append(b); return li; };
+  $("facts").replaceChildren(
+    fact("Parameters", model.parameterCount().toLocaleString()),
+    fact("Layers", model.config.layers),
+    fact("Attention heads", model.config.heads + " per layer"),
+    fact("Looks back", model.config.context + " characters"),
+    fact("Alphabet", tokenizer.size + " characters"),
+  );
+  $("log").replaceChildren(...saved.log.filter((_, i, all) => i === 0 || i === all.length - 1 || i % 2 === 0).map((e) => {
+    const tr = document.createElement("tr");
+    for (const v of [e.step.toLocaleString(), e.train.toFixed(2), e.held.toFixed(2)]) { const td = document.createElement("td"); td.textContent = v; tr.append(td); }
+    return tr;
+  }));
+  reset();
+  button.disabled = false;
+  button.textContent = "Write";
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) start();
+} catch (error) {
+  button.textContent = "Could not load the model";
+  console.error(error);
+}
+</script>
+</body>
+</html>

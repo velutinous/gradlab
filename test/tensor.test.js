@@ -68,6 +68,35 @@ check(
   [rand(6, 2, 24), rand(2, 5, 25), rand(1, 5, 26), rand(5, 3, 27), rand(1, 3, 28)],
 );
 
+check("transpose", (a, b) => a.transpose().mul(b).sum(), [rand(3, 4, 40), rand(4, 3, 41)]);
+check("gather, with a repeated row", (a, b) => a.gather([2, 0, 2, 1]).mul(b).sum(), [rand(3, 4, 42), rand(4, 4, 43)]);
+check("softmax", (a, b) => a.softmax().mul(b).sum(), [rand(3, 5, 44), rand(3, 5, 45)]);
+check("causal softmax", (a, b) => a.softmax({ causal: true }).mul(b).sum(), [rand(5, 5, 46), rand(5, 5, 47)]);
+check("layer normalisation", (a, b) => a.layerNorm().mul(b).sum(), [rand(3, 6, 48), rand(3, 6, 49)]);
+
+test("values: transpose, gather, softmax and layer normalisation", () => {
+  const a = Tensor.from([[1, 2, 3], [4, 5, 6]]);
+  assert.deepEqual(a.transpose().toArray(), [[1, 4], [2, 5], [3, 6]]);
+  assert.deepEqual(a.gather([1, 1, 0]).toArray(), [[4, 5, 6], [4, 5, 6], [1, 2, 3]]);
+  assert.throws(() => a.gather([2]), /index 2 is not a row from 0 to 1/);
+
+  const p = Tensor.from([[0, 0, 0], [1, 2, 3]]).softmax().toArray();
+  assert.ok(p[0].every((v) => Math.abs(v - 1 / 3) < 1e-12));
+  assert.ok(Math.abs(p[1][0] + p[1][1] + p[1][2] - 1) < 1e-12);
+  assert.ok(p[1][2] > p[1][1] && p[1][1] > p[1][0]);
+
+  const masked = Tensor.from([[5, 9, 9], [1, 1, 9], [0, 0, 0]]).softmax({ causal: true }).toArray();
+  assert.deepEqual(masked[0], [1, 0, 0], "the first position can only see itself");
+  assert.deepEqual(masked[1], [0.5, 0.5, 0]);
+  assert.throws(() => a.softmax({ causal: true }), /square/);
+
+  const n = Tensor.from([[2, 4, 6, 8], [-5, -5, 5, 5]]).layerNorm(0).toArray();
+  for (const row of n) {
+    assert.ok(Math.abs(row.reduce((s, v) => s + v, 0)) < 1e-12, "mean 0");
+    assert.ok(Math.abs(row.reduce((s, v) => s + v * v, 0) / 4 - 1) < 1e-12, "variance 1");
+  }
+});
+
 test("the gradient checker catches a wrong derivative", () => {
   // The value says 1.01 * sum(x^2), but the recorded derivative is still that of sum(x^2): 1% off.
   const broken = (a) => {

@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A neural network engine written from scratch in plain JavaScript.</b><br>
-  Automatic differentiation, layers and optimisers in about 500 readable lines. Every gradient is verified. Zero dependencies.
+  Automatic differentiation, layers, optimisers and a small GPT-style language model. Every gradient is verified. Zero dependencies.
 </p>
 
 <p align="center">
@@ -14,7 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="https://velutinous.github.io/gradlab/"><b>Watch it train in your browser →</b></a>
+  <a href="https://velutinous.github.io/gradlab/"><b>Watch a network train in your browser →</b></a><br>
+  <a href="https://velutinous.github.io/gradlab/write.html"><b>Watch a tiny language model write →</b></a>
 </p>
 
 <p align="center">
@@ -67,29 +68,84 @@ y.backward();
 x.grad[0];                   // 7, because dy/dx = 2x + 1
 ```
 
+## A language model, from the same engine
+
+`lib/lm.js` is a decoder-only transformer, the design behind GPT, in about 170 lines: token and position embeddings, multi-head causal self-attention, layer normalisation, residual connections and a next-token loss.
+
+```js
+import { TinyGPT, CharTokenizer, sampleWindows, Adam } from "gradlab";
+
+const tokenizer = CharTokenizer.fromText(text);
+const tokens = tokenizer.encode(text);
+const model = new TinyGPT({ vocab: tokenizer.size, context: 48, dim: 64, layers: 2, heads: 4 });
+const optimizer = new Adam(model.parameters(), { lr: 0.003 });
+
+for (let step = 0; step < 2500; step++) {
+  optimizer.zeroGrad();
+  const loss = model.loss(sampleWindows(tokens, 12, 49));   // 12 random stretches of text
+  loss.backward();
+  optimizer.step();
+}
+
+const written = [...model.generate(tokenizer.encode("ROMEO:"), 200)];
+console.log(tokenizer.decode(written));
+```
+
+The model on the [writing page](https://velutinous.github.io/gradlab/write.html) was trained exactly this way on 300,000 characters of Shakespeare (public domain, in `data/`). The run is seeded, so you can reproduce it:
+
+```bash
+node scripts/train.js        # about 13 minutes on one CPU core
+```
+
+| Training step | Loss | Loss on unseen text |
+|---|---|---|
+| 1 | 4.13 | 4.12 |
+| 500 | 2.13 | 2.12 |
+| 1,000 | 1.77 | 1.85 |
+| 2,500 | 1.56 | 1.57 |
+
+Pure guessing scores about 4.1. "Unseen text" is the last tenth of the file, which the model never trains on. After 13 minutes on one CPU core it writes this:
+
+```
+VOLUMNIA:
+What: the come, I wither's wounter
+Serviors, the Tas saw trever's you have sworth,
+To of find Citizen, my know the mon, the was thus forthy.
+
+MENENIUS:
+I should wounds not spititier of you?
+```
+
+Character names, line breaks, punctuation and many real words, learned from nothing but "guess the next letter". No meaning, which is the honest limit of a model this small.
+
+The page also shows what the model is paying attention to as it picks each letter, read straight from the attention weights.
+
 ## What is inside
 
 | File | What it does |
 |---|---|
-| `lib/tensor.js` | The engine. Matrices that remember how they were computed, and `backward()` to send gradients back through the calculation. Operations: add, subtract, multiply, matrix multiply, ReLU, tanh, sigmoid, exp, log, power, sum, mean, mean squared error, and softmax cross-entropy. |
+| `lib/tensor.js` | The engine. Matrices that remember how they were computed, and `backward()` to send gradients back through the calculation. Operations: add, subtract, multiply, matrix multiply, transpose, row lookup, ReLU, tanh, sigmoid, exp, log, power, sum, mean, softmax with an optional causal mask, layer normalisation, mean squared error, and softmax cross-entropy. |
 | `lib/nn.js` | `Linear` layers and the `MLP` model, with He and Xavier starting weights. |
 | `lib/optim.js` | `SGD` with momentum and weight decay, and `Adam`. |
 | `lib/data.js` | Four small datasets (spirals, circles, moons, XOR) and a seeded random generator, so every run can be repeated exactly. |
+| `lib/lm.js` | `TinyGPT`, a small transformer language model, and a character tokenizer. |
 | `lib/gradcheck.js` | The gradient checker used to verify the engine. |
-| `index.html` | The playground. |
+| `scripts/train.js` | Trains the language model and saves it to `models/`. |
+| `index.html`, `write.html` | The two live pages. |
 
 ## How do you know the maths is right?
 
 A bug in a gradient does not crash. The network just learns a bit worse, and nobody notices. So the engine is tested the way serious numerical code is tested:
 
-- **Every operation is gradient-checked.** The tests nudge each input by a millionth, measure how the result really changes, and require the engine's answer to match to six decimal places. That covers each operation alone and a whole two-layer network end to end.
+- **Every operation is gradient-checked.** The tests nudge each input by a millionth, measure how the result really changes, and require the engine's answer to match to six decimal places. That covers each operation alone, a whole two-layer network, and the entire transformer end to end.
 - **The checker is tested too.** One test plants a derivative that is 1% wrong and confirms it gets caught.
 - **Training outcomes are asserted, not eyeballed.** With fixed seeds, the tests require a network to reach over 95% on three spirals, over 98% on XOR, and to fit a sine curve. They also require a network with no hidden layer to fail at XOR, because it should.
 - **The update rules are checked against hand-worked numbers**, for SGD with momentum, weight decay and Adam's first step.
+- **The language model is tested for the property that matters most:** it cannot see the future. Changing later text must leave earlier predictions exactly the same. It must also memorise a sentence and write it back letter for letter.
 - **Numerical edge cases are covered.** Scores of plus and minus 1000 give finite losses and gradients, and a calculation 50,000 steps deep does not overflow the stack.
 
 ```bash
-node --test    # 34 tests, about two seconds
+node --test    # 49 tests, about ten seconds
 ```
 
 ## Design notes
@@ -102,8 +158,8 @@ node --test    # 34 tests, about two seconds
 ## What it is not
 
 - It runs on the CPU, in double precision. There is no GPU support, so it suits small networks and datasets.
-- Tensors are two-dimensional. There are no convolutions, attention layers or recurrent layers.
-- It has dense layers only, and trains on the full dataset each step in the examples.
+- Tensors are two-dimensional, so the language model handles one stretch of text at a time. There are no convolutions or recurrent layers.
+- The language model is tiny: about a hundred thousand parameters, reading single characters. It learns spelling and the shape of a script, and writes convincing nonsense. It does not understand anything.
 - The playground reports accuracy on a held-back quarter of a small synthetic dataset. That demonstrates the idea of generalisation, not a rigorous evaluation.
 
 ## License
