@@ -1,0 +1,12 @@
+{
+  "name": "gradlab",
+  "version": "1.0.0",
+  "description": "A neural network engine in plain JavaScript: automatic differentiation, layers and optimisers, with every gradient verified. Zero dependencies.",
+  "type": "module",
+  "license": "MIT",
+  "exports": "./lib/index.js",
+  "files": ["lib"],
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=20" },
+  "repository": "github:velutinous/gradlab"
+}
