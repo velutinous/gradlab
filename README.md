@@ -17,7 +17,8 @@
   <a href="https://velutinous.github.io/gradlab/"><b>Watch a network train in your browser →</b></a><br>
   <a href="https://velutinous.github.io/gradlab/draw.html"><b>Draw a digit and have an AI read it →</b></a><br>
   <a href="https://velutinous.github.io/gradlab/write.html"><b>Watch a tiny language model write →</b></a><br>
-  <a href="https://velutinous.github.io/gradlab/balance.html"><b>Watch an AI learn to balance →</b></a>
+  <a href="https://velutinous.github.io/gradlab/balance.html"><b>Watch an AI learn to balance →</b></a><br>
+  <a href="https://velutinous.github.io/gradlab/words.html"><b>See what a machine thinks words mean →</b></a>
 </p>
 
 <p align="center">
@@ -193,6 +194,29 @@ An untrained agent drops the pole in about half a second. Across 30 different ra
 
 The honest limits: this is a small, well-understood problem, with four numbers in and two choices out. An agent that has only just learned can still be knocked over, and one in ten drifts off the end of the track if left running for a minute.
 
+## What words mean, learned from nothing
+
+`lib/words.js` learns a vector (a list of numbers) for every word, using the method known as word2vec. The model is never told what a word means. It is shown pairs of words and asked one question: did these two really appear near each other in the text, or is this a random pairing? Getting good at that pushes words that keep the same company close together.
+
+```bash
+node scripts/train-words.js     # about a minute; downloads the full 1.1 MB "tiny Shakespeare" text, which is public domain
+```
+
+After reading 203,836 words it knows 3,322 of them (those used at least five times). These are picked from each word's eight nearest neighbours. The rest of the eight are noise, such as the numerals in "Henry VI":
+
+| Word | Its nearest neighbours |
+|---|---|
+| romeo | juliet, mercutio, tybalt, benvolio, capulet |
+| king | richard, edward, henry |
+| father | son, grandfather, prince, brother |
+| night | day, light, time |
+| thou | art, dost, hast, wilt, thy |
+| death | die, life, mortal |
+
+It put the cast of one play together, found that kings are called Richard, Edward and Henry, and worked out which verbs go with "thou". It also produces plenty of neighbours that are accidents of a small text ("sword" sits next to "swallow"). Two hundred thousand words is tiny for this method, which is normally fed billions. The [word explorer](https://velutinous.github.io/gradlab/words.html) lets you type any word and see its neighbourhood as a map.
+
+The saved vectors are stored as one byte per number, which makes the file 242 KB and changes no similarity by more than about 0.01.
+
 ## What is inside
 
 | File | What it does |
@@ -204,12 +228,13 @@ The honest limits: this is a small, well-understood problem, with four numbers i
 | `lib/lm.js` | `TinyGPT`, a small transformer language model, and a character tokenizer. |
 | `lib/bpe.js` | `BPETokenizer`, byte-pair encoding: learns a vocabulary of word pieces from text. |
 | `lib/cartpole.js` | The pole-balancing problem: physics, rules and what the agent sees. |
+| `lib/words.js` | Word vectors (skip-gram with negative sampling), nearest-word search, and a 2D map by principal components. |
 | `lib/rl.js` | `PolicyAgent`, which learns by trial and error (REINFORCE with a learned baseline). |
 | `lib/cnn.js` | `ConvNet`, a small convolutional network for 28 × 28 pictures. |
 | `lib/digits.js` | Reads the MNIST file format and prepares a drawing for the network. |
 | `lib/gradcheck.js` | The gradient checker used to verify the engine. |
 | `scripts/train.js`, `scripts/train-digits.js` | Train the two models and save them to `models/`. |
-| `index.html`, `draw.html`, `write.html`, `balance.html` | The four live pages. |
+| `index.html`, `draw.html`, `write.html`, `balance.html`, `words.html` | The five live pages. |
 
 ## How do you know the maths is right?
 
@@ -223,7 +248,7 @@ A bug in a gradient does not crash. The network just learns a bit worse, and nob
 - **Numerical edge cases are covered.** Scores of plus and minus 1000 give finite losses and gradients, and a calculation 50,000 steps deep does not overflow the stack.
 
 ```bash
-node --test    # 83 tests, about fifteen seconds
+node --test    # 92 tests, about fifteen seconds
 ```
 
 ## Design notes

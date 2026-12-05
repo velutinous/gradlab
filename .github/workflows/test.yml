@@ -22,7 +22,7 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: node --test
       - name: Collect the files the playground serves
-        run: mkdir _site && cp -r index.html draw.html write.html balance.html 404.html social.png social-draw.png social-write.png social-balance.png lib models _site/ && mkdir _site/data && cp data/digits-sample.bin _site/data/
+        run: mkdir _site && cp -r index.html draw.html write.html balance.html words.html 404.html social.png social-draw.png social-write.png social-balance.png social-words.png lib models _site/ && mkdir _site/data && cp data/digits-sample.bin _site/data/
       - name: Check the playground page before it is published
         uses: velutinous/shipcheck@main
         with:

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gradlab: word meanings learned from Shakespeare</title>
+<meta name="description" content="A model read Shakespeare and worked out, with no dictionary, which words belong together. Type a word and see its neighbours on a map.">
+<meta property="og:title" content="gradlab: word meanings learned from Shakespeare">
+<meta property="og:description" content="No dictionary, no labels. It read the plays and put Romeo next to Juliet by itself. Explore the map.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://velutinous.github.io/gradlab/social-words.png">
+<meta property="og:url" content="https://velutinous.github.io/gradlab/words.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='44' fill='%237F5AF0'/><circle cx='50' cy='50' r='20' fill='%232CB67D'/></svg>">
+<style>
+  :root { --bg:#0d0d14; --panel:#16161f; --line:#ffffff1a; --text:#e6e6f0; --muted:#9a9ab0; --purple:#7F5AF0; --green:#2CB67D; }
+  * { box-sizing: border-box; }
+  body { margin:0; color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh;
+    background: radial-gradient(circle at 12% 0%, #7f5af02e, transparent 42%), radial-gradient(circle at 92% 8%, #2cb67d24, transparent 40%), var(--bg); }
+  main { max-width:1080px; margin:0 auto; padding:40px 20px 64px; }
+  nav { font-size:14px; margin-bottom:18px; }
+  h1 { font-size:clamp(30px,5vw,46px); line-height:1.1; margin:0 0 10px; letter-spacing:-0.02em; }
+  h1 span { background:linear-gradient(90deg,var(--purple),var(--green)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lede { color:var(--muted); max-width:700px; margin:0 0 28px; }
+  a { color:#a78bfa; }
+  .lab { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:18px; align-items:start; }
+  @media (max-width:900px) { .lab { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 14px; }
+  label { display:block; font-size:14px; margin:0 0 12px; }
+  label span.v { float:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+  input[type=text] { width:100%; margin-top:6px; background:#0d0d14; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font:inherit; }
+  .buttons { display:flex; gap:8px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:600; border-radius:10px; border:1px solid var(--line); background:#0d0d14; color:var(--text); padding:9px 14px; cursor:pointer; }
+  button.primary { background:var(--purple); border-color:var(--purple); color:#fff; flex:1; }
+  button:hover { filter:brightness(1.15); }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  .note { font-size:13px; color:var(--muted); margin:10px 0 0; }
+  .facts { margin:0 0 14px; padding:0; list-style:none; font-size:14px; }
+  .facts li { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--line); }
+  .facts b { font-variant-numeric:tabular-nums; }
+  footer { margin-top:32px; color:var(--muted); font-size:14px; }
+
+  h3 { font-size:15px; margin:18px 0 8px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; }
+  .chips button { padding:5px 11px; font-weight:500; font-size:14px; border-radius:999px; }
+  #list { list-style:none; margin:0; padding:0; }
+  #list li { margin:0 0 4px; }
+  #list button { width:100%; display:grid; grid-template-columns:110px 1fr 44px; gap:10px; align-items:center; text-align:left; background:none; border:0; border-radius:8px; padding:6px 8px; font-weight:500; }
+  #list button:hover { background:#ffffff0d; filter:none; }
+  #list .bar { height:8px; border-radius:4px; background:linear-gradient(90deg,var(--purple),var(--green)); }
+  #list .score { color:var(--muted); font-size:13px; text-align:right; font-variant-numeric:tabular-nums; }
+  #map { display:block; width:100%; height:auto; background:#0d0d14; border:1px solid var(--line); border-radius:10px; }
+  #map text { font:15px system-ui,sans-serif; fill:var(--text); cursor:pointer; }
+  #map text.chosen { font-weight:700; font-size:20px; fill:var(--green); }
+  #map text:hover { fill:#a78bfa; }
+  #message { min-height:1.5em; margin:10px 0 0; font-size:14px; color:var(--muted); }
+  .grid2 { display:grid; grid-template-columns:minmax(0,300px) minmax(0,1fr); gap:18px; }
+  @media (max-width:760px) { .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <nav style="display:flex;gap:18px;flex-wrap:wrap"><a href="./">← The network playground</a><a href="draw.html">Draw a digit →</a><a href="write.html">The language model →</a><a href="balance.html">Learning to balance →</a></nav>
+  <h1>What a machine thinks <span>words mean</span></h1>
+  <p class="lede">This model read Shakespeare's plays with no dictionary and no labels. It was only ever asked one thing: do these two words tend to appear near each other? From that alone it placed every word in a space where words used in similar company sit close together. Built on <a href="https://github.com/velutinous/gradlab">gradlab</a>, an engine written from scratch, and running in your browser.</p>
+
+  <div class="lab">
+    <div class="panel">
+      <h2 id="heading">Loading…</h2>
+      <div class="grid2">
+        <div>
+          <h3 style="margin-top:0">Closest words</h3>
+          <ol id="list" aria-live="polite"></ol>
+        </div>
+        <div>
+          <h3 style="margin-top:0">The neighbourhood, as a map</h3>
+          <svg id="map" viewBox="0 0 640 560" role="img" aria-label="A map of the chosen word and its nearest neighbours. Words that sit close together are used in similar ways."></svg>
+          <p class="note">The model stores each word as 48 numbers. This map squashes them down to two, so it is a rough picture. Select any word to go there.</p>
+        </div>
+      </div>
+    </div>
+
+    <form class="panel" id="form">
+      <h2>Try it</h2>
+      <label for="word">A word Shakespeare used
+        <input id="word" type="text" value="romeo" maxlength="30" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+      <div class="buttons"><button class="primary" id="go" type="submit" disabled>Loading…</button></div>
+      <p id="message" role="status"></p>
+      <div class="chips" id="chips" aria-label="Words to try"></div>
+
+      <h2 style="margin-top:22px">About this model</h2>
+      <ul class="facts" id="facts"></ul>
+      <p class="note">It only knows words that appear at least five times in the plays, and only how Shakespeare used them. Some neighbours are insightful, some are accidents of a small text. It has no idea what any word refers to.</p>
+    </form>
+  </div>
+  <footer>Part of <a href="https://github.com/velutinous/gradlab">gradlab</a>. The method is in <a href="https://github.com/velutinous/gradlab/blob/main/lib/words.js">words.js</a>.</footer>
+</main>
+<script type="module">
+import { WordVectors, flatten2D } from "./lib/index.js";
+
+const $ = (id) => document.getElementById(id);
+const SVG = "http://www.w3.org/2000/svg";
+let vectors;
+
+function show(raw) {
+  const word = String(raw).trim().toLowerCase();
+  if (!word) return;
+  const near = vectors.nearest(word, 28);
+  if (!near) {
+    const similar = vectors.vocab.filter((w) => w.startsWith(word.slice(0, 3))).slice(0, 5);
+    $("message").textContent = `"${word}" appears fewer than five times in the plays, so the model never learned it.${similar.length ? ` Try: ${similar.join(", ")}.` : ""}`;
+    return;
+  }
+  $("message").textContent = "";
+  $("word").value = word;
+  $("heading").textContent = `Words used like "${word}"`;
+
+  const top = near[0].similarity;
+  $("list").replaceChildren(...near.slice(0, 12).map((n) => {
+    const li = document.createElement("li"), button = document.createElement("button");
+    const name = document.createElement("span"), track = document.createElement("span"), bar = document.createElement("span"), score = document.createElement("span");
+    button.type = "button";
+    name.textContent = n.word; // words come from the text, shown as text
+    bar.className = "bar"; bar.style.display = "block"; bar.style.width = `${Math.max(4, (n.similarity / top) * 100).toFixed(0)}%`;
+    track.append(bar);
+    score.className = "score"; score.textContent = n.similarity.toFixed(2);
+    button.append(name, track, score);
+    button.setAttribute("aria-label", `${n.word}, similarity ${n.similarity.toFixed(2)}. Show its neighbours.`);
+    button.addEventListener("click", () => show(n.word));
+    li.append(button);
+    return li;
+  }));
+
+  // The map: the chosen word and its neighbours, flattened from 48 dimensions to 2.
+  const names = [word, ...near.map((n) => n.word)];
+  const flat = flatten2D(names.map((w) => vectors.vector(w)), vectors.dim);
+  const xs = flat.map((p) => p[0]), ys = flat.map((p) => p[1]);
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const px = (x) => 60 + ((x - minX) / (maxX - minX || 1)) * 520;
+  const py = (y) => 34 + ((y - minY) / (maxY - minY || 1)) * 490;
+  const map = $("map");
+  map.replaceChildren();
+  // Draw from the top down and nudge labels that would sit on top of one another.
+  const placed = [];
+  names.map((w, i) => ({ w, x: px(flat[i][0]), y: py(flat[i][1]), chosen: i === 0 })).sort((a, b) => a.y - b.y).forEach((label) => {
+    while (placed.some((p) => Math.abs(p.y - label.y) < 17 && Math.abs(p.x - label.x) < 80)) label.y += 17;
+    placed.push(label);
+    const text = document.createElementNS(SVG, "text");
+    text.setAttribute("x", label.x.toFixed(1)); text.setAttribute("y", Math.min(550, label.y).toFixed(1)); text.setAttribute("text-anchor", "middle");
+    if (label.chosen) text.setAttribute("class", "chosen");
+    text.textContent = label.w;
+    text.setAttribute("tabindex", "0"); text.setAttribute("role", "button");
+    const go = () => show(label.w);
+    text.addEventListener("click", go);
+    text.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    map.append(text);
+  });
+}
+
+$("form").addEventListener("submit", (event) => { event.preventDefault(); if (vectors) show($("word").value); });
+
+try {
+  const saved = await (await fetch("./models/words.json")).json();
+  vectors = WordVectors.fromJSON(saved);
+  const fact = (name, value) => { const li = document.createElement("li"), b = document.createElement("b"); li.textContent = name; b.textContent = value; li.append(b); return li; };
+  $("facts").replaceChildren(
+    fact("Words read", Number(saved.words).toLocaleString()),
+    fact("Words it knows", vectors.vocab.length.toLocaleString()),
+    fact("Numbers per word", vectors.dim),
+    fact("Told what words mean", "never"),
+  );
+  $("chips").replaceChildren(...["romeo", "king", "father", "night", "thou", "death", "queen", "mother", "gold", "war"].filter((w) => vectors.has(w)).map((w) => {
+    const chip = document.createElement("button");
+    chip.type = "button"; chip.textContent = w;
+    chip.addEventListener("click", () => show(w));
+    return chip;
+  }));
+  $("go").disabled = false;
+  $("go").textContent = "Show its neighbours";
+  show("romeo");
+} catch (error) {
+  $("heading").textContent = "Could not load the model";
+  $("go").textContent = "Could not load";
+  console.error(error);
+}
+</script>
+</body>
+</html>
