@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gradlab: an AI that draws handwritten digits</title>
+<meta name="description" content="A model that learned to draw handwritten digits. Drag across its map and watch one digit morph into another, in your browser.">
+<meta property="og:title" content="gradlab: an AI that draws handwritten digits">
+<meta property="og:description" content="It studied 60,000 handwritten digits and learned to draw its own. Drag across the map and watch a 3 melt into an 8.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://velutinous.github.io/gradlab/social-dream.jpg">
+<meta property="og:url" content="https://velutinous.github.io/gradlab/dream.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='44' fill='%237F5AF0'/><circle cx='50' cy='50' r='20' fill='%232CB67D'/></svg>">
+<style>
+  :root { --bg:#0d0d14; --panel:#16161f; --line:#ffffff1a; --text:#e6e6f0; --muted:#9a9ab0; --purple:#7F5AF0; --green:#2CB67D; }
+  * { box-sizing: border-box; }
+  body { margin:0; color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh;
+    background: radial-gradient(circle at 12% 0%, #7f5af02e, transparent 42%), radial-gradient(circle at 92% 8%, #2cb67d24, transparent 40%), var(--bg); }
+  main { max-width:1080px; margin:0 auto; padding:40px 20px 64px; }
+  nav { font-size:14px; margin-bottom:18px; }
+  h1 { font-size:clamp(30px,5vw,46px); line-height:1.1; margin:0 0 10px; letter-spacing:-0.02em; }
+  h1 span { background:linear-gradient(90deg,var(--purple),var(--green)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lede { color:var(--muted); max-width:700px; margin:0 0 28px; }
+  a { color:#a78bfa; }
+  .lab { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:18px; align-items:start; }
+  @media (max-width:900px) { .lab { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 14px; }
+  label { display:block; font-size:14px; margin:0 0 12px; }
+  label span.v { float:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+  .buttons { display:flex; gap:8px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:600; border-radius:10px; border:1px solid var(--line); background:#0d0d14; color:var(--text); padding:9px 14px; cursor:pointer; }
+  button.primary { background:var(--purple); border-color:var(--purple); color:#fff; flex:1; }
+  button:hover { filter:brightness(1.15); }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  .note { font-size:13px; color:var(--muted); margin:10px 0 0; }
+  .facts { margin:0 0 14px; padding:0; list-style:none; font-size:14px; }
+  .facts li { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--line); }
+  .facts b { font-variant-numeric:tabular-nums; }
+  footer { margin-top:32px; color:var(--muted); font-size:14px; }
+
+  h3 { font-size:15px; margin:18px 0 8px; }
+  #map { display:block; width:100%; height:auto; aspect-ratio:1; border-radius:10px; border:1px solid var(--line); background:#000; touch-action:none; cursor:crosshair; }
+  #drawn { display:block; width:100%; max-width:280px; aspect-ratio:1; image-rendering:pixelated; border-radius:10px; border:1px solid var(--line); background:#000; margin:0 auto; }
+  #verdict { text-align:center; margin:12px 0 0; min-height:3em; }
+  #verdict b { font-size:20px; }
+  select { font:inherit; background:#0d0d14; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:7px 8px; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:10px; font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <nav style="display:flex;gap:18px;flex-wrap:wrap"><a href="./">← The network playground</a><a href="draw.html">Draw a digit →</a><a href="write.html">The language model →</a><a href="balance.html">Learning to balance →</a><a href="words.html">Word meanings →</a></nav>
+  <h1>An AI that <span>draws</span></h1>
+  <p class="lede">The other digit page reads handwriting. This model does the opposite: it studied 60,000 handwritten digits and learned to draw its own. To do that it had to squeeze everything it knows about handwriting onto a flat map, where every spot is a different drawing. Drag across the map and watch one digit melt into another. Built on <a href="https://github.com/velutinous/gradlab">gradlab</a>, an engine written from scratch, and running in your browser.</p>
+
+  <div class="lab">
+    <div class="panel">
+      <h2>Its map of handwriting</h2>
+      <canvas id="map" width="672" height="672" tabindex="0" role="application" aria-label="The model's map of handwriting. Drag, or use the arrow keys, to choose a spot. The drawing for that spot appears beside the map."></canvas>
+      <p class="note">Every small picture is what the model draws at that spot. Nobody told it which digit is which: it grouped them by shape, so 4s and 9s end up as neighbours and the gaps between groups hold shapes that are halfway between two digits.</p>
+    </div>
+
+    <div class="panel">
+      <h2>What it draws here</h2>
+      <canvas id="drawn" width="28" height="28" role="img" aria-label="The digit the model draws at the chosen spot"></canvas>
+      <p id="verdict" aria-live="polite"></p>
+
+      <h2 style="margin-top:18px">Morph one digit into another</h2>
+      <div class="row">
+        <label for="from" style="margin:0">From</label><select id="from"></select>
+        <label for="to" style="margin:0">to</label><select id="to"></select>
+      </div>
+      <div class="buttons">
+        <button class="primary" id="morph" type="button" disabled>Loading…</button>
+        <button id="wander" type="button">Wander</button>
+      </div>
+
+      <h2 style="margin-top:22px">About this model</h2>
+      <ul class="facts" id="facts"></ul>
+      <p class="note">The drawings are soft at the edges because the whole of handwriting has been squeezed into two numbers. That is the price of a map you can see. With more numbers the drawings sharpen, and the map can no longer be shown on a page.</p>
+    </div>
+  </div>
+  <footer>Part of <a href="https://github.com/velutinous/gradlab">gradlab</a>. This is a variational autoencoder, in <a href="https://github.com/velutinous/gradlab/blob/main/lib/vae.js">vae.js</a>. It is a small ancestor of the models that generate images today.</footer>
+</main>
+<script type="module">
+import { VAE } from "./lib/index.js";
+
+const $ = (id) => document.getElementById(id);
+const map = $("map"), drawn = $("drawn");
+const RANGE = 3, GRID = 16, CELL = 42; // the map covers -3 to 3 both ways; 16 x 16 small drawings of 42 px
+let model, landmarks, centres, point = [0, 0], atlas, animation = null;
+
+const toPixel = ([x, y]) => [((x + RANGE) / (2 * RANGE)) * map.width, ((RANGE - y) / (2 * RANGE)) * map.height];
+const clamp = (v) => Math.max(-RANGE, Math.min(RANGE, v));
+
+/** Paint a 784-value drawing onto a 28x28 canvas context, in the page's purple-to-white ink. */
+function paint(context, picture, dim = 1) {
+  const image = context.createImageData(28, 28);
+  for (let i = 0; i < 784; i++) {
+    const v = picture[i];
+    image.data[4 * i] = Math.round((40 + 215 * v) * v * dim);
+    image.data[4 * i + 1] = Math.round((30 + 225 * v) * v * dim);
+    image.data[4 * i + 2] = Math.round(255 * Math.sqrt(v) * dim);
+    image.data[4 * i + 3] = 255;
+  }
+  context.putImageData(image, 0, 0);
+}
+
+function buildAtlas() {
+  atlas = document.createElement("canvas");
+  atlas.width = map.width; atlas.height = map.height;
+  const context = atlas.getContext("2d");
+  context.imageSmoothingEnabled = false;
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 28;
+  const tileContext = tile.getContext("2d");
+  for (let row = 0; row < GRID; row++) {
+    for (let col = 0; col < GRID; col++) {
+      const x = -RANGE + ((col + 0.5) / GRID) * 2 * RANGE, y = RANGE - ((row + 0.5) / GRID) * 2 * RANGE;
+      paint(tileContext, model.draw([x, y]), 0.62);
+      context.drawImage(tile, col * CELL, row * CELL, CELL, CELL);
+    }
+  }
+}
+
+/** Which handwritten digits live nearest this spot, judged by real digits the model never trained on. */
+function neighbours([x, y]) {
+  const nearest = landmarks.map(([lx, ly, digit]) => ({ digit, d: (lx - x) ** 2 + (ly - y) ** 2 })).sort((a, b) => a.d - b.d).slice(0, 9);
+  const votes = new Array(10).fill(0);
+  for (const n of nearest) votes[n.digit]++;
+  const ranked = votes.map((v, digit) => ({ v, digit })).sort((a, b) => b.v - a.v);
+  return { ranked, far: Math.sqrt(nearest[0].d) > 0.7 };
+}
+
+function render() {
+  const context = map.getContext("2d");
+  context.drawImage(atlas, 0, 0);
+  const [px, py] = toPixel(point);
+  context.lineWidth = 3; context.strokeStyle = "#2CB67D"; context.beginPath(); context.arc(px, py, 15, 0, 7); context.stroke();
+  context.fillStyle = "#2CB67D"; context.beginPath(); context.arc(px, py, 4, 0, 7); context.fill();
+  paint(drawn.getContext("2d"), model.draw(point));
+  const { ranked, far } = neighbours(point);
+  const verdict = $("verdict");
+  verdict.replaceChildren();
+  const strong = document.createElement("b");
+  if (far) { strong.textContent = "Open country"; verdict.append(strong, document.createElement("br"), "Few real digits land out here, so the drawing may be no digit at all."); }
+  else if (ranked[0].v >= 7) { strong.textContent = `${ranked[0].digit} country`; verdict.append(strong, document.createElement("br"), `Real handwritten ${ranked[0].digit}s land around here.`); }
+  else { strong.textContent = `Between ${ranked[0].digit} and ${ranked[1].digit}`; verdict.append(strong, document.createElement("br"), `Real ${ranked[0].digit}s and ${ranked[1].digit}s both land near this spot.`); }
+}
+
+const stop = () => { if (animation) cancelAnimationFrame(animation); animation = null; $("wander").textContent = "Wander"; };
+function moveTo(event) {
+  const box = map.getBoundingClientRect();
+  point = [clamp(((event.clientX - box.left) / box.width) * 2 * RANGE - RANGE), clamp(RANGE - ((event.clientY - box.top) / box.height) * 2 * RANGE)];
+  render();
+}
+let dragging = false;
+map.addEventListener("pointerdown", (e) => { e.preventDefault(); stop(); dragging = true; map.setPointerCapture(e.pointerId); moveTo(e); });
+map.addEventListener("pointermove", (e) => { if (dragging) moveTo(e); });
+map.addEventListener("pointerup", () => (dragging = false));
+map.addEventListener("pointercancel", () => (dragging = false));
+map.addEventListener("keydown", (e) => {
+  const step = e.shiftKey ? 0.4 : 0.1;
+  const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+  if (!move) return;
+  e.preventDefault(); stop();
+  point = [clamp(point[0] + move[0]), clamp(point[1] + move[1])];
+  render();
+});
+
+/** Glide in a straight line from one digit's home to another's. */
+function morph() {
+  stop();
+  const [a, b] = [centres[+$("from").value], centres[+$("to").value]];
+  const started = performance.now(), LENGTH = 2600;
+  const frame = (now) => {
+    const t = Math.min(1, (now - started) / LENGTH), ease = t * t * (3 - 2 * t);
+    point = [a[0] + (b[0] - a[0]) * ease, a[1] + (b[1] - a[1]) * ease];
+    render();
+    animation = t < 1 ? requestAnimationFrame(frame) : null;
+  };
+  animation = requestAnimationFrame(frame);
+}
+
+/** Drift around the map from digit to digit until stopped. */
+function wander() {
+  if (animation) return stop();
+  $("wander").textContent = "Stop";
+  let from = point, to = centres[Math.floor(Math.random() * 10)], started = performance.now();
+  const frame = (now) => {
+    const t = Math.min(1, (now - started) / 2200), ease = t * t * (3 - 2 * t);
+    point = [from[0] + (to[0] - from[0]) * ease, from[1] + (to[1] - from[1]) * ease];
+    render();
+    if (t >= 1) { from = to; to = centres[Math.floor(Math.random() * 10)]; started = now + 500; }
+    animation = requestAnimationFrame(frame);
+  };
+  animation = requestAnimationFrame(frame);
+}
+
+try {
+  const saved = await (await fetch("./models/dream.json")).json();
+  model = VAE.fromJSON(saved);
+  landmarks = saved.landmarks;
+  // Each digit's "home": the middle of where real examples of it land (the median, so a few strays do not drag it).
+  const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  centres = Array.from({ length: 10 }, (_, digit) => { const mine = landmarks.filter((l) => l[2] === digit); return [median(mine.map((l) => l[0])), median(mine.map((l) => l[1]))]; });
+  for (const id of ["from", "to"]) for (let digit = 0; digit < 10; digit++) { const option = document.createElement("option"); option.value = digit; option.textContent = digit; $(id).append(option); }
+  $("from").value = 3; $("to").value = 8;
+  const fact = (name, value) => { const li = document.createElement("li"), b = document.createElement("b"); li.textContent = name; b.textContent = value; li.append(b); return li; };
+  $("facts").replaceChildren(
+    fact("Digits it studied", "60,000"),
+    fact("Size of its map", `${model.config.latent} numbers`),
+    fact("Weights used to draw", (model.decode1.parameters().concat(model.decode2.parameters())).reduce((n, p) => n + p.data.length, 0).toLocaleString()),
+    fact("Told which digit is which", "never"),
+  );
+  buildAtlas();
+  point = centres[3];
+  render();
+  $("morph").disabled = false; $("morph").textContent = "Morph";
+  $("morph").addEventListener("click", morph);
+  $("wander").addEventListener("click", wander);
+} catch (error) {
+  $("morph").textContent = "Could not load the model";
+  console.error(error);
+}
+</script>
+</body>
+</html>

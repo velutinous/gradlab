@@ -18,7 +18,8 @@
   <a href="https://velutinous.github.io/gradlab/draw.html"><b>Draw a digit and have an AI read it →</b></a><br>
   <a href="https://velutinous.github.io/gradlab/write.html"><b>Watch a tiny language model write →</b></a><br>
   <a href="https://velutinous.github.io/gradlab/balance.html"><b>Watch an AI learn to balance →</b></a><br>
-  <a href="https://velutinous.github.io/gradlab/words.html"><b>See what a machine thinks words mean →</b></a>
+  <a href="https://velutinous.github.io/gradlab/words.html"><b>See what a machine thinks words mean →</b></a><br>
+  <a href="https://velutinous.github.io/gradlab/dream.html"><b>Watch an AI draw its own digits →</b></a>
 </p>
 
 <p align="center">
@@ -194,6 +195,24 @@ An untrained agent drops the pole in about half a second. Across 30 different ra
 
 The honest limits: this is a small, well-understood problem, with four numbers in and two choices out. An agent that has only just learned can still be knocked over, and one in ten drifts off the end of the track if left running for a minute.
 
+## A model that draws
+
+Reading a digit means going from a picture to an answer. `lib/vae.js` goes the other way: it is a variational autoencoder, a small ancestor of today's image generators. One half squeezes each picture down to a point on a map of just two numbers. The other half turns any point on that map back into a picture. Training them together arranges the map so that similar shapes are neighbours and the space between them is filled with plausible in-between shapes.
+
+```bash
+node scripts/train-dream.js data/mnist 12     # about 17 minutes on one CPU core
+```
+
+Nobody tells it which digit is which, yet real 0s, 1s and 7s each land in their own region, and 4s sit next to 9s because they look alike. On the [drawing page](https://velutinous.github.io/gradlab/dream.html) you drag across the map and watch a 3 melt into an 8.
+
+| Pass over the 60,000 digits | Error redrawing digits it never saw |
+|---|---|
+| 1 | 167.2 |
+| 4 | 155.7 |
+| 12 | 150.7 |
+
+The drawings are soft at the edges, and that is an honest limit of the design: two numbers are not enough to hold every detail of handwriting. More numbers give sharper drawings and a map that can no longer be shown on a page. Only the half that draws is shipped to the browser, stored as 16-bit numbers (347 KB).
+
 ## What words mean, learned from nothing
 
 `lib/words.js` learns a vector (a list of numbers) for every word, using the method known as word2vec. The model is never told what a word means. It is shown pairs of words and asked one question: did these two really appear near each other in the text, or is this a random pairing? Getting good at that pushes words that keep the same company close together.
@@ -228,13 +247,14 @@ The saved vectors are stored as one byte per number, which makes the file 242 KB
 | `lib/lm.js` | `TinyGPT`, a small transformer language model, and a character tokenizer. |
 | `lib/bpe.js` | `BPETokenizer`, byte-pair encoding: learns a vocabulary of word pieces from text. |
 | `lib/cartpole.js` | The pole-balancing problem: physics, rules and what the agent sees. |
+| `lib/vae.js` | `VAE`, a variational autoencoder: learns a 2D map of pictures and draws from any point on it. |
 | `lib/words.js` | Word vectors (skip-gram with negative sampling), nearest-word search, and a 2D map by principal components. |
 | `lib/rl.js` | `PolicyAgent`, which learns by trial and error (REINFORCE with a learned baseline). |
 | `lib/cnn.js` | `ConvNet`, a small convolutional network for 28 × 28 pictures. |
 | `lib/digits.js` | Reads the MNIST file format and prepares a drawing for the network. |
 | `lib/gradcheck.js` | The gradient checker used to verify the engine. |
 | `scripts/train.js`, `scripts/train-digits.js` | Train the two models and save them to `models/`. |
-| `index.html`, `draw.html`, `write.html`, `balance.html`, `words.html` | The five live pages. |
+| `index.html`, `draw.html`, `write.html`, `balance.html`, `words.html`, `dream.html` | The six live pages. |
 
 ## How do you know the maths is right?
 
@@ -248,7 +268,7 @@ A bug in a gradient does not crash. The network just learns a bit worse, and nob
 - **Numerical edge cases are covered.** Scores of plus and minus 1000 give finite losses and gradients, and a calculation 50,000 steps deep does not overflow the stack.
 
 ```bash
-node --test    # 92 tests, about fifteen seconds
+node --test    # 98 tests, about fifteen seconds
 ```
 
 ## Design notes
