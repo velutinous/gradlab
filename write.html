@@ -42,7 +42,7 @@
   #page .cursor { display:inline-block; width:9px; height:1.05em; vertical-align:text-bottom; background:var(--green); }
   h3 { font-size:15px; margin:18px 0 6px; }
   #focus { font:16px/1.9 ui-monospace,Menlo,Consolas,monospace; white-space:pre-wrap; overflow-wrap:anywhere; background:#0d0d14; border:1px solid var(--line); border-radius:10px; padding:12px 14px; min-height:64px; }
-  #focus span { border-radius:3px; padding:2px 0; }
+  #focus span { border-radius:3px; padding:2px 1px; margin-right:2px; box-shadow:inset 0 0 0 1px rgba(255,255,255,.08); }
   #focus .next { outline:2px solid var(--green); outline-offset:1px; padding:2px 3px; margin-left:3px; }
   .note { font-size:13px; color:var(--muted); margin:10px 0 0; }
   table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
@@ -59,15 +59,15 @@
 <main>
   <nav style="display:flex;gap:18px;flex-wrap:wrap"><a href="./">← The network playground</a><a href="draw.html">Draw a digit →</a></nav>
   <h1>A tiny language model, <span>writing</span></h1>
-  <p class="lede">This is a small GPT-style model built on <a href="https://github.com/velutinous/gradlab">gradlab</a>, an engine written from scratch. It read 300,000 characters of Shakespeare and learned one thing: to guess the next letter. It is running in your browser now, with no server.</p>
+  <p class="lede">This is a small GPT-style model built on <a href="https://github.com/velutinous/gradlab">gradlab</a>, an engine written from scratch. It read 300,000 characters of Shakespeare and learned one thing: to guess what comes next. It does not read letter by letter: it first learned 512 common chunks of text ("the", "you", "GLOUCESTER:") and reads and writes in those, the same idea the large language models use. It is running in your browser now, with no server.</p>
 
   <div class="lab">
     <div class="panel">
       <h2>What it writes</h2>
       <div id="page" aria-live="off"><span class="prompt" id="promptText"></span><span id="written"></span><span class="cursor" id="cursor" hidden></span></div>
       <h3>What it is looking at</h3>
-      <div id="focus" role="img" aria-label="The most recent characters, shaded by how much attention the model paid to each when choosing the next one"></div>
-      <p class="note">Brighter letters are the ones the model paid most attention to when it chose the letter in the green box. It can only look back 48 characters.</p>
+      <div id="focus" role="img" aria-label="The most recent chunks of text, shaded by how much attention the model paid to each when choosing the next one"></div>
+      <p class="note">Each box is one chunk the model reads as a single unit. Brighter chunks are the ones it paid most attention to when it chose the chunk in the green box. It can only look back <span id="back">32</span> chunks.</p>
     </div>
 
     <form class="panel" onsubmit="return false">
@@ -90,7 +90,7 @@
         <thead><tr><th>Training step</th><th>Loss</th><th>Unseen text</th></tr></thead>
         <tbody id="log"></tbody>
       </table>
-      <p class="note">Loss is how surprised the model is by the real next letter. Pure guessing scores about 4.1. "Unseen text" is a tenth of the plays that it never trained on.</p>
+      <p class="note">Loss is how surprised the model is by the real next chunk. Pure guessing scores about 6.4. "Unseen text" is a tenth of the plays that it never trained on.</p>
     </form>
   </div>
 
@@ -98,7 +98,7 @@
 </main>
 
 <script type="module">
-import { TinyGPT, CharTokenizer, softmaxRows } from "./lib/index.js";
+import { TinyGPT, BPETokenizer, softmaxRows } from "./lib/index.js";
 
 const $ = (id) => document.getElementById(id);
 const page = $("page"), written = $("written"), focus = $("focus"), button = $("write");
@@ -117,7 +117,7 @@ function reset() {
   focus.textContent = "";
 }
 
-/** Choose one more character, and report which earlier characters the last layer attended to. */
+/** Choose one more chunk, and report which earlier chunks the last layer attended to. */
 function writeOne() {
   const recent = tokens.slice(-model.config.context);
   const record = [];
@@ -136,7 +136,7 @@ function writeOne() {
 
 function showFocus({ token, recent, weight }) {
   const top = Math.max(...weight);
-  const show = (t) => { const c = tokenizer.chars[t]; return c === "\n" ? "↵" : c; };
+  const show = (t) => tokenizer.pieces[t].replaceAll("\n", "↵").replaceAll(" ", "\u00a0");
   const spans = recent.map((t, i) => {
     const span = document.createElement("span");
     span.textContent = show(t);
@@ -152,7 +152,8 @@ function showFocus({ token, recent, weight }) {
 function frame() {
   if (!writing) return;
   let last;
-  for (let i = 0; i < 2; i++) { last = writeOne(); written.textContent += tokenizer.chars[last.token]; }
+  last = writeOne();
+  written.textContent += tokenizer.pieces[last.token];
   showFocus(last);
   page.scrollTop = page.scrollHeight;
   if (written.textContent.length >= 1500) return stop();
@@ -171,22 +172,23 @@ $("clear").addEventListener("click", () => { stop(); reset(); button.textContent
 $("prompt").addEventListener("input", () => { stop(); reset(); button.textContent = "Write"; });
 
 try {
-  const saved = await (await fetch("./models/shakespeare.json")).json();
-  tokenizer = new CharTokenizer(saved.chars);
+  const saved = await (await fetch("./models/shakespeare-bpe.json")).json();
+  tokenizer = BPETokenizer.fromJSON(saved);
   model = TinyGPT.fromJSON(saved);
   const fact = (name, value) => { const li = document.createElement("li"); const b = document.createElement("b"); li.textContent = name; b.textContent = value; li.append(b); return li; };
   $("facts").replaceChildren(
     fact("Parameters", model.parameterCount().toLocaleString()),
     fact("Layers", model.config.layers),
     fact("Attention heads", model.config.heads + " per layer"),
-    fact("Looks back", model.config.context + " characters"),
-    fact("Alphabet", tokenizer.size + " characters"),
+    fact("Looks back", model.config.context + " chunks"),
+    fact("Vocabulary", tokenizer.size + " chunks"),
   );
   $("log").replaceChildren(...saved.log.filter((_, i, all) => i === 0 || i === all.length - 1 || i % 2 === 0).map((e) => {
     const tr = document.createElement("tr");
     for (const v of [e.step.toLocaleString(), e.train.toFixed(2), e.held.toFixed(2)]) { const td = document.createElement("td"); td.textContent = v; tr.append(td); }
     return tr;
   }));
+  $("back").textContent = model.config.context;
   reset();
   button.disabled = false;
   button.textContent = "Write";

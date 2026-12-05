@@ -126,7 +126,7 @@ const written = [...model.generate(tokenizer.encode("ROMEO:"), 200)];
 console.log(tokenizer.decode(written));
 ```
 
-The model on the [writing page](https://velutinous.github.io/gradlab/write.html) was trained exactly this way on 300,000 characters of Shakespeare (public domain, in `data/`). The run is seeded, so you can reproduce it:
+The first model was trained exactly this way on 300,000 characters of Shakespeare (public domain, in `data/`). The run is seeded, so you can reproduce it:
 
 ```bash
 node scripts/train.js        # about 13 minutes on one CPU core
@@ -153,7 +153,25 @@ I should wounds not spititier of you?
 
 Character names, line breaks, punctuation and many real words, learned from nothing but "guess the next letter". No meaning, which is the honest limit of a model this small.
 
-The page also shows what the model is paying attention to as it picks each letter, read straight from the attention weights.
+### Word pieces instead of letters
+
+Large language models do not read letter by letter. They first learn a vocabulary of common chunks of text, a method called byte-pair encoding: start with single characters, glue together the pair that appears most often, and repeat. `BPETokenizer` in `lib/bpe.js` does this from scratch. After 512 rounds on the Shakespeare text it has learned chunks such as `the`, `you`, `shall ` and `GLOUCESTER:`, and the text is 2.2 times shorter in chunks than in letters.
+
+```bash
+node scripts/train.js data/shakespeare.txt models/shakespeare-bpe.json 2500 512   # about 10 minutes
+```
+
+Loss per chunk and loss per letter are not comparable, so both models are scored the same way: how surprised they are **per character** of the same unseen text (lower is better), and how many of the words they write are real words that appear in the training text.
+
+| Model | Reads | Parameters | Surprise per character, unseen text | Real words written |
+|---|---|---|---|---|
+| Letters | 48 letters back | 110,654 | 1.61 | 75% |
+| 256 word pieces | 32 chunks back (about 60 letters) | 142,654 | 1.55 | 79% |
+| 512 word pieces | 32 chunks back (about 70 letters) | 175,678 | **1.54** | **79%** |
+
+All three had the same 2,500 training steps. The word-piece model is better on both measures, by about 5%. That is a real but modest gain, and it is not a like-for-like win for the tokenizer alone: the word-piece models also see further back and have more parameters, because a bigger vocabulary needs a bigger table.
+
+The [writing page](https://velutinous.github.io/gradlab/write.html) runs the 512 word-piece model. It shows each chunk as a box, shaded by how much attention the model paid to it, read straight from the attention weights.
 
 ## What is inside
 
@@ -164,6 +182,7 @@ The page also shows what the model is paying attention to as it picks each lette
 | `lib/optim.js` | `SGD` with momentum and weight decay, and `Adam`. |
 | `lib/data.js` | Four small datasets (spirals, circles, moons, XOR) and a seeded random generator, so every run can be repeated exactly. |
 | `lib/lm.js` | `TinyGPT`, a small transformer language model, and a character tokenizer. |
+| `lib/bpe.js` | `BPETokenizer`, byte-pair encoding: learns a vocabulary of word pieces from text. |
 | `lib/cnn.js` | `ConvNet`, a small convolutional network for 28 × 28 pictures. |
 | `lib/digits.js` | Reads the MNIST file format and prepares a drawing for the network. |
 | `lib/gradcheck.js` | The gradient checker used to verify the engine. |
@@ -182,7 +201,7 @@ A bug in a gradient does not crash. The network just learns a bit worse, and nob
 - **Numerical edge cases are covered.** Scores of plus and minus 1000 give finite losses and gradients, and a calculation 50,000 steps deep does not overflow the stack.
 
 ```bash
-node --test    # 66 tests, about fifteen seconds
+node --test    # 72 tests, about fifteen seconds
 ```
 
 ## Design notes
@@ -196,7 +215,7 @@ node --test    # 66 tests, about fifteen seconds
 
 - It runs on the CPU, in double precision. There is no GPU support, so it suits small networks and datasets. MNIST is about as large as is comfortable.
 - Tensors are two-dimensional: images are stored flattened, and the language model handles one stretch of text at a time. There are no recurrent layers.
-- The language model is tiny: about a hundred thousand parameters, reading single characters. It learns spelling and the shape of a script, and writes convincing nonsense. It does not understand anything.
+- The language model is tiny: under two hundred thousand parameters. It learns spelling and the shape of a script, and writes convincing nonsense. It does not understand anything.
 - The playground reports accuracy on a held-back quarter of a small synthetic dataset. That demonstrates the idea of generalisation, not a rigorous evaluation.
 
 ## License
