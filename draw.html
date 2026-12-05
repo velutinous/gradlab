@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>gradlab: draw a digit and an AI reads it</title>
-<meta name="description" content="Draw a number and a neural network reads your handwriting, live in your browser. Trained from scratch on 60,000 real handwritten digits, 98.3% accurate on ones it never saw.">
+<meta name="description" content="Draw a number and a neural network reads your handwriting, live in your browser. Trained from scratch on 60,000 real handwritten digits.">
 <meta property="og:title" content="gradlab: draw a digit and an AI reads it">
 <meta property="og:description" content="A neural network that reads your handwriting, live in your browser. Built and trained from scratch.">
 <meta property="og:type" content="website">
@@ -43,6 +43,8 @@
   .fill { height:100%; width:0; background:var(--purple); border-radius:4px; transition:width .12s; }
   .bar.top .fill { background:var(--green); }
   .bar span:last-child { text-align:right; color:var(--muted); }
+  #filters { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+  #filters canvas { width:100%; aspect-ratio:1; image-rendering:pixelated; border-radius:6px; border:1px solid var(--line); background:#000; display:block; }
   #seen { width:140px; height:140px; image-rendering:pixelated; border-radius:8px; border:1px solid var(--line); background:#000; display:block; }
   .note { font-size:13px; color:var(--muted); margin:10px 0 0; }
   .facts { margin:14px 0 0; padding:0; list-style:none; font-size:14px; }
@@ -56,7 +58,7 @@
 <main>
   <nav><a href="./">← The network playground</a><a href="write.html">The language model →</a></nav>
   <h1>Draw a digit. <span>An AI reads it.</span></h1>
-  <p class="lede">This neural network learned to read handwriting from 60,000 real handwritten digits. It runs on <a href="https://github.com/velutinous/gradlab">gradlab</a>, an engine written from scratch, entirely in your browser. Nothing you draw leaves this page.</p>
+  <p class="lede">This convolutional neural network, the kind used for image recognition, learned to read handwriting from 60,000 real handwritten digits. It runs on <a href="https://github.com/velutinous/gradlab">gradlab</a>, an engine written from scratch, entirely in your browser. Nothing you draw leaves this page.</p>
 
   <div class="lab">
     <div class="panel">
@@ -83,6 +85,9 @@
       <h2>What it sees</h2>
       <canvas id="seen" width="28" height="28" role="img" aria-label="Your drawing shrunk to the 28 by 28 pixel picture the network actually reads"></canvas>
       <p class="note">Your drawing is cropped, shrunk to 28 × 28 pixels and centred, the same way the training digits were prepared.</p>
+      <h2 style="margin-top:18px">What it notices</h2>
+      <div id="filters" role="img" aria-label="Eight small pictures showing where each of the network's first-layer filters responded to your drawing"></div>
+      <p class="note">The network's first layer is eight small pattern detectors it invented during training. Each picture lights up where one of them fired: some respond to left edges, some to tops, some to diagonals.</p>
       <ul class="facts" id="facts"></ul>
     </div>
   </div>
@@ -91,7 +96,7 @@
 </main>
 
 <script type="module">
-import { Tensor, MLP, softmaxRows, prepareDrawing, SIZE } from "./lib/index.js";
+import { Tensor, ConvNet, softmaxRows, prepareDrawing, SIZE } from "./lib/index.js";
 
 const $ = (id) => document.getElementById(id);
 const pad = $("pad"), ctx = pad.getContext("2d", { willReadFrequently: true });
@@ -111,9 +116,26 @@ const bars = Array.from({ length: 10 }, (_, d) => {
   return { row, fill, value };
 });
 
+// Eight little canvases, one per first-layer filter.
+const MAP = 24;
+const filterCanvases = Array.from({ length: 8 }, () => { const c = document.createElement("canvas"); c.width = c.height = MAP; $("filters").append(c); return c.getContext("2d"); });
+function showFilters(maps) {
+  filterCanvases.forEach((fctx, f) => {
+    const image = fctx.createImageData(MAP, MAP);
+    let top = 1e-6;
+    if (maps) for (let i = 0; i < MAP * MAP; i++) top = Math.max(top, maps.data[f * MAP * MAP + i]);
+    for (let i = 0; i < MAP * MAP; i++) {
+      const v = maps ? maps.data[f * MAP * MAP + i] / top : 0;
+      image.data.set([44 + v * 83, 20 + v * 162, 60 + v * 65, 255].map((c, k) => (k < 3 ? c * v : c)), i * 4); // black to green
+    }
+    fctx.putImageData(image, 0, 0);
+  });
+}
+
 function blank() {
   ctx.fillStyle = "#000"; ctx.fillRect(0, 0, pad.width, pad.height);
   sctx.fillStyle = "#000"; sctx.fillRect(0, 0, SIZE, SIZE);
+  showFilters(null);
   $("guess").textContent = "?";
   $("sure").textContent = "Draw a digit to start.";
   $("live").textContent = "";
@@ -125,7 +147,9 @@ function read(pixels) {
   const image = sctx.createImageData(SIZE, SIZE);
   for (let i = 0; i < PIXELS; i++) { const v = Math.round(pixels[i] * 255); image.data.set([v, v, v, 255], i * 4); }
   sctx.putImageData(image, 0, 0);
-  const logits = model.forward(new Tensor(1, PIXELS, pixels));
+  const record = [];
+  const logits = model.forward(new Tensor(1, PIXELS, pixels), record);
+  showFilters(record[0]);
   const probs = softmaxRows(logits.data, 1, 10);
   const best = probs.indexOf(Math.max(...probs));
   bars.forEach((b, d) => { b.fill.style.width = (probs[d] * 100).toFixed(1) + "%"; b.value.textContent = Math.round(probs[d] * 100) + "%"; b.row.classList.toggle("top", d === best); });
@@ -179,8 +203,8 @@ $("example").addEventListener("click", async () => {
 
 blank();
 try {
-  const saved = await (await fetch("./models/digits.json")).json();
-  model = MLP.fromJSON(saved);
+  const saved = await (await fetch("./models/digits-cnn.json")).json();
+  model = ConvNet.fromJSON(saved);
   $("accuracy").textContent = (saved.accuracy * 100).toFixed(1);
   // Its most common mistakes, straight from the test results.
   const slips = [];

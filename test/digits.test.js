@@ -128,3 +128,72 @@ test("saving and loading a model", () => {
   assert.deepEqual(copy.predict(x), model.predict(x));
   assert.throws(() => MLP.fromJSON({ sizes: [2, 2], activation: "relu", weights: [] }), /do not match/);
 });
+
+// ---------------------------------------------------------------- the convolutional network ---
+import { ConvNet, Adam, seeded } from "../lib/index.js";
+
+const savedCnn = JSON.parse(readFileSync(new URL("../models/digits-cnn.json", import.meta.url), "utf8"));
+const cnn = ConvNet.fromJSON(savedCnn);
+
+function sampleBatch(count, transform = (pixels) => pixels) {
+  const x = new Tensor(count, PIXELS);
+  const labels = [];
+  for (let i = 0; i < count; i++) {
+    const d = digit(i);
+    x.data.set(transform(d.pixels, i), i * PIXELS);
+    labels.push(d.label);
+  }
+  return { x, labels };
+}
+
+test("the convolutional network beats the plain one", () => {
+  assert.ok(savedCnn.accuracy >= 0.99, `full test set accuracy ${savedCnn.accuracy}`);
+  assert.ok(savedCnn.accuracy > saved.accuracy, "more accurate than the plain network");
+  assert.ok(cnn.parameterCount() < model.parameterCount() / 3, "with under a third of the parameters");
+  assert.equal(savedCnn.confusion.flat().reduce((a, b) => a + b, 0), 10000);
+  assert.equal(+(savedCnn.confusion.reduce((s, row, i) => s + row[i], 0) / 10000).toFixed(4), savedCnn.accuracy);
+
+  const { x, labels } = sampleBatch(COUNT);
+  const correct = cnn.predict(x).filter((g, i) => g === labels[i]).length;
+  assert.ok(correct / COUNT >= 0.98, `only ${correct} of ${COUNT} correct on the held-out sample`);
+});
+
+test("the convolutional network copes with shifted and redrawn digits", () => {
+  const shifted = sampleBatch(200, (pixels, i) => shiftImage(pixels, (i % 5) - 2, ((i * 3) % 5) - 2));
+  const a = cnn.predict(shifted.x).filter((g, i) => g === shifted.labels[i]).length;
+  assert.ok(a >= 192, `${a} of 200 after shifting`);
+
+  const drawn = sampleBatch(100, (pixels, i) => prepareDrawing(enlarge(pixels, 280, 4 + (i % 5), (i * 7) % 50, (i * 11) % 50), 280, 280));
+  const b = cnn.predict(drawn.x).filter((g, i) => g === drawn.labels[i]).length;
+  assert.ok(b >= 95, `${b} of 100 through the drawing pipeline`);
+});
+
+test("the convolutional network exposes what its first layer found", () => {
+  const record = [];
+  const { x } = sampleBatch(2);
+  const logits = cnn.forward(x, record);
+  assert.deepEqual(logits.shape, [2, 10]);
+  assert.deepEqual(record[0].shape, [2, 8 * 24 * 24]);
+  assert.ok(record[0].data.every((v) => v >= 0), "after ReLU nothing is negative");
+  const probs = cnn.probabilities(x);
+  assert.ok(Math.abs(probs.slice(0, 10).reduce((a, b) => a + b, 0) - 1) < 1e-12);
+});
+
+test("a fresh convolutional network learns", () => {
+  const net = new ConvNet({ random: seeded(3) });
+  const optimizer = new Adam(net.parameters(), { lr: 0.003 });
+  const { x, labels } = sampleBatch(48);
+  const before = net.forward(x).crossEntropy(labels).item();
+  let loss;
+  for (let step = 0; step < 25; step++) {
+    optimizer.zeroGrad();
+    loss = net.forward(x).crossEntropy(labels);
+    loss.backward();
+    optimizer.step();
+  }
+  assert.ok(Math.abs(before - Math.log(10)) < 1.2, `starts near chance (${before})`);
+  assert.ok(loss.item() < before * 0.4, `${before} → ${loss.item()}`);
+  const copy = ConvNet.fromJSON(JSON.parse(JSON.stringify(net)));
+  assert.deepEqual(copy.predict(x), net.predict(x));
+  assert.throws(() => ConvNet.fromJSON({ config: {}, weights: [] }), /do not match/);
+});

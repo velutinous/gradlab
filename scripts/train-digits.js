@@ -1,13 +1,16 @@
 #!/usr/bin/env node
-// Train the handwritten digit reader on MNIST and save it.
-//   node scripts/train-digits.js [folder with the four MNIST .gz files] [epochs]
+// Train a handwritten digit reader on MNIST and save it.
+//   node scripts/train-digits.js [folder with the four MNIST .gz files] [epochs] [mlp|cnn]
+// mlp: a plain network, saved as models/digits.json (about 5 minutes).
+// cnn: a convolutional network, saved as models/digits-cnn.json (slower, more accurate).
 // The files are downloaded into that folder if they are missing. Everything is seeded.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { join } from "node:path";
-import { Tensor, MLP, Adam, seeded, parseIdx, shiftImage, SIZE } from "../lib/index.js";
+import { Tensor, MLP, ConvNet, Adam, seeded, parseIdx, shiftImage, SIZE } from "../lib/index.js";
 
-const [folder = "data/mnist", epochsArg = "6"] = process.argv.slice(2);
+const [folder = "data/mnist", epochsArg = "6", kind = "mlp"] = process.argv.slice(2);
+if (kind !== "mlp" && kind !== "cnn") throw new Error(`Unknown model "${kind}". Use mlp or cnn.`);
 const epochs = Number(epochsArg);
 const SOURCE = "https://raw.githubusercontent.com/fgnt/mnist/master/";
 const FILES = { trainImages: "train-images-idx3-ubyte.gz", trainLabels: "train-labels-idx1-ubyte.gz", testImages: "t10k-images-idx3-ubyte.gz", testLabels: "t10k-labels-idx1-ubyte.gz" };
@@ -29,9 +32,11 @@ const PIXELS = SIZE * SIZE;
 console.log(`${train.labels.dims[0].toLocaleString()} training digits, ${test.labels.dims[0].toLocaleString()} test digits.`);
 
 const random = seeded(1);
-const model = new MLP([PIXELS, 128, 64, 10], { activation: "relu", random });
-const optimizer = new Adam(model.parameters(), { lr: 0.001 });
-const BATCH = 64;
+const model = kind === "cnn" ? new ConvNet({ random }) : new MLP([PIXELS, 128, 64, 10], { activation: "relu", random });
+const BASE_LR = kind === "cnn" ? 0.002 : 0.001;
+const optimizer = new Adam(model.parameters(), { lr: BASE_LR });
+const BATCH = kind === "cnn" ? 32 : 64;
+const outFile = kind === "cnn" ? "models/digits-cnn.json" : "models/digits.json";
 const count = train.labels.dims[0];
 const steps = Math.floor(count / BATCH) * epochs;
 console.log(`Model: ${model.parameterCount().toLocaleString()} parameters. ${epochs} passes over the data, ${steps.toLocaleString()} steps.`);
@@ -63,7 +68,7 @@ for (let epoch = 1; epoch <= epochs; epoch++) {
   let running = 0;
   for (let b = 0; b + BATCH <= count; b += BATCH) {
     step++;
-    optimizer.lr = 0.001 * (0.1 + 0.9 * (1 - step / steps)); // ease off towards the end
+    optimizer.lr = BASE_LR * (0.05 + 0.95 * (1 - step / steps)); // ease off towards the end
     const x = new Tensor(BATCH, PIXELS);
     const labels = new Array(BATCH);
     for (let k = 0; k < BATCH; k++) {
@@ -78,6 +83,7 @@ for (let epoch = 1; epoch <= epochs; epoch++) {
     loss.backward();
     optimizer.step();
     running += loss.item();
+    if (process.env.PROGRESS && step % 200 === 0) console.log(`  step ${step}/${steps}  loss ${(running / (b / BATCH + 1)).toFixed(4)}  ${Math.round((Date.now() - started) / 1000)}s`);
   }
   const { accuracy } = evaluate();
   const entry = { epoch, loss: +(running / Math.floor(count / BATCH)).toFixed(4), accuracy: +accuracy.toFixed(4) };
@@ -87,8 +93,8 @@ for (let epoch = 1; epoch <= epochs; epoch++) {
 
 const { accuracy, confusion } = evaluate();
 mkdirSync("models", { recursive: true });
-writeFileSync("models/digits.json", JSON.stringify({ accuracy: +accuracy.toFixed(4), testDigits: test.labels.dims[0], log, confusion, ...model.toJSON() }));
-console.log(`Saved models/digits.json: ${(accuracy * 100).toFixed(2)}% on ${test.labels.dims[0].toLocaleString()} digits it never trained on.`);
+writeFileSync(outFile, JSON.stringify({ accuracy: +accuracy.toFixed(4), testDigits: test.labels.dims[0], log, confusion, ...model.toJSON() }));
+console.log(`Saved ${outFile}: ${(accuracy * 100).toFixed(2)}% on ${test.labels.dims[0].toLocaleString()} digits it never trained on.`);
 
 // A fixed sample of test digits, small enough to keep in the repository, so the test suite can re-measure accuracy.
 const SAMPLE = 500;

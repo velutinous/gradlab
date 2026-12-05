@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A neural network engine written from scratch in plain JavaScript.</b><br>
-  Automatic differentiation, layers and optimisers, plus two real models trained on it: a handwriting reader and a small GPT-style language model. Every gradient is verified. Zero dependencies.
+  Automatic differentiation, layers and optimisers, plus real models trained on it: a handwriting reader that is 99.25% accurate and a small GPT-style language model. Every gradient is verified. Zero dependencies.
 </p>
 
 <p align="center">
@@ -75,18 +75,24 @@ x.grad[0];                   // 7, because dy/dx = 2x + 1
   <a href="https://velutinous.github.io/gradlab/draw.html"><img src="social-draw.png" alt="The draw page: a hand-drawn 3, the network's answer of 3 at 98% confidence, and the 28 by 28 picture it actually read" width="760" /></a>
 </p>
 
-The [draw page](https://velutinous.github.io/gradlab/draw.html) runs a network trained on MNIST: 60,000 handwritten digits, the standard first benchmark in machine learning.
+The [draw page](https://velutinous.github.io/gradlab/draw.html) runs a network trained on MNIST: 60,000 handwritten digits, the standard first benchmark in machine learning. Two networks are trained on it, both in this repository with their weights.
 
-| | |
-|---|---|
-| Accuracy on 10,000 digits it never trained on | **98.34%** |
-| Network | 784 → 128 → 64 → 10, ReLU, 109,386 parameters |
-| Training | 12 passes with Adam, under 5 minutes on one CPU core |
-| Its most common mistake | reading a 5 as a 3 (12 times in 892) |
+| | Plain network | Convolutional network |
+|---|---|---|
+| Accuracy on 10,000 digits it never trained on | 98.34% | **99.25%** |
+| Mistakes out of 10,000 | 166 | **75** |
+| Parameters | 109,386 | **27,690** |
+| Shape | 784 → 128 → 64 → 10 | two rounds of filters and pooling, then 400 → 64 → 10 |
+| Training time, one CPU core | under 5 minutes | under 8 minutes |
+
+The convolutional network makes fewer than half the mistakes with a quarter of the parameters, because its filters are shared across the whole picture: a stroke is recognised wherever it appears. The draw page uses it, and shows where each of its eight first-layer filters fired on your drawing.
 
 ```bash
-node scripts/train-digits.js     # downloads MNIST, trains, saves models/digits.json
+node scripts/train-digits.js data/mnist 12 mlp    # the plain network
+node scripts/train-digits.js data/mnist 6 cnn     # the convolutional network
 ```
+
+The first run downloads MNIST into `data/mnist`.
 
 Two things make it work on your drawing and not only on the benchmark:
 
@@ -95,7 +101,7 @@ Two things make it work on your drawing and not only on the benchmark:
 
 The tests re-measure accuracy on 500 held-out digits kept in the repository, check each of the ten digits separately, and push real digits through the full drawing pipeline at different sizes and positions.
 
-It has limits. The training handwriting is American, from the 1990s, so a 7 with a bar or a 1 with a long flag can be misread. A network of this type, with no convolutions, tops out around 98 to 99%.
+It has limits. The training handwriting is American, from the 1990s, so a 7 with a bar or a 1 with a long flag can be misread. The best published results on MNIST are above 99.7%, from much larger networks.
 
 ## A language model, from the same engine
 
@@ -153,11 +159,12 @@ The page also shows what the model is paying attention to as it picks each lette
 
 | File | What it does |
 |---|---|
-| `lib/tensor.js` | The engine. Matrices that remember how they were computed, and `backward()` to send gradients back through the calculation. Operations: add, subtract, multiply, matrix multiply, transpose, row lookup, ReLU, tanh, sigmoid, exp, log, power, sum, mean, softmax with an optional causal mask, layer normalisation, mean squared error, and softmax cross-entropy. |
+| `lib/tensor.js` | The engine. Matrices that remember how they were computed, and `backward()` to send gradients back through the calculation. Operations: add, subtract, multiply, matrix multiply, transpose, row lookup, 2D convolution, max pooling, ReLU, tanh, sigmoid, exp, log, power, sum, mean, softmax with an optional causal mask, layer normalisation, mean squared error, and softmax cross-entropy. |
 | `lib/nn.js` | `Linear` layers and the `MLP` model, with He and Xavier starting weights. |
 | `lib/optim.js` | `SGD` with momentum and weight decay, and `Adam`. |
 | `lib/data.js` | Four small datasets (spirals, circles, moons, XOR) and a seeded random generator, so every run can be repeated exactly. |
 | `lib/lm.js` | `TinyGPT`, a small transformer language model, and a character tokenizer. |
+| `lib/cnn.js` | `ConvNet`, a small convolutional network for 28 × 28 pictures. |
 | `lib/digits.js` | Reads the MNIST file format and prepares a drawing for the network. |
 | `lib/gradcheck.js` | The gradient checker used to verify the engine. |
 | `scripts/train.js`, `scripts/train-digits.js` | Train the two models and save them to `models/`. |
@@ -167,7 +174,7 @@ The page also shows what the model is paying attention to as it picks each lette
 
 A bug in a gradient does not crash. The network just learns a bit worse, and nobody notices. So the engine is tested the way serious numerical code is tested:
 
-- **Every operation is gradient-checked.** The tests nudge each input by a millionth, measure how the result really changes, and require the engine's answer to match to six decimal places. That covers each operation alone, a whole two-layer network, and the entire transformer end to end.
+- **Every operation is gradient-checked.** The tests nudge each input by a millionth, measure how the result really changes, and require the engine's answer to match to six decimal places. That covers each operation alone, a whole two-layer network, a whole convolutional network, and the entire transformer end to end.
 - **The checker is tested too.** One test plants a derivative that is 1% wrong and confirms it gets caught.
 - **Training outcomes are asserted, not eyeballed.** With fixed seeds, the tests require a network to reach over 95% on three spirals, over 98% on XOR, and to fit a sine curve. They also require a network with no hidden layer to fail at XOR, because it should.
 - **The update rules are checked against hand-worked numbers**, for SGD with momentum, weight decay and Adam's first step.
@@ -175,7 +182,7 @@ A bug in a gradient does not crash. The network just learns a bit worse, and nob
 - **Numerical edge cases are covered.** Scores of plus and minus 1000 give finite losses and gradients, and a calculation 50,000 steps deep does not overflow the stack.
 
 ```bash
-node --test    # 57 tests, about ten seconds
+node --test    # 66 tests, about fifteen seconds
 ```
 
 ## Design notes
@@ -188,7 +195,7 @@ node --test    # 57 tests, about ten seconds
 ## What it is not
 
 - It runs on the CPU, in double precision. There is no GPU support, so it suits small networks and datasets. MNIST is about as large as is comfortable.
-- Tensors are two-dimensional, so the language model handles one stretch of text at a time. There are no convolutions or recurrent layers.
+- Tensors are two-dimensional: images are stored flattened, and the language model handles one stretch of text at a time. There are no recurrent layers.
 - The language model is tiny: about a hundred thousand parameters, reading single characters. It learns spelling and the shape of a script, and writes convincing nonsense. It does not understand anything.
 - The playground reports accuracy on a held-back quarter of a small synthetic dataset. That demonstrates the idea of generalisation, not a rigorous evaluation.
 

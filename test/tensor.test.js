@@ -97,6 +97,39 @@ test("values: transpose, gather, softmax and layer normalisation", () => {
   }
 });
 
+const image = { channels: 2, height: 5, width: 4 };
+check("convolution", (x, f, b, m) => x.conv2d(f, b, { ...image, size: 3 }).mul(m).sum(), [rand(2, 40, 50), rand(3, 18, 51), rand(1, 3, 52), rand(2, 3 * 3 * 2, 53)]);
+check("convolution with padding", (x, f, b, m) => x.conv2d(f, b, { ...image, size: 3, padding: 1 }).mul(m).sum(), [rand(2, 40, 54), rand(3, 18, 55), rand(1, 3, 56), rand(2, 3 * 5 * 4, 57)]);
+check("max pooling", (x, m) => x.maxPool2d({ channels: 2, height: 4, width: 6 }).mul(m).sum(), [rand(2, 48, 58), rand(2, 12, 59)]);
+check(
+  "a whole convolutional network",
+  (x, f1, b1, f2, b2, w, b) =>
+    x.conv2d(f1, b1, { channels: 1, height: 8, width: 8, size: 3 }).tanh().maxPool2d({ channels: 2, height: 6, width: 6 })
+      .conv2d(f2, b2, { channels: 2, height: 3, width: 3, size: 2 }).tanh().matmul(w).add(b).crossEntropy([0, 2, 1]),
+  [rand(3, 64, 60), rand(2, 9, 61), rand(1, 2, 62), rand(3, 8, 63), rand(1, 3, 64), rand(12, 3, 65), rand(1, 3, 66)],
+);
+
+test("values: convolution and pooling by hand", () => {
+  // A 3x3 image and a 2x2 filter that adds the top-left and bottom-right of each window.
+  const x = Tensor.from([[1, 2, 3, 4, 5, 6, 7, 8, 9]]);
+  const filter = Tensor.from([[1, 0, 0, 1]]);
+  const shape = { channels: 1, height: 3, width: 3, size: 2 };
+  assert.deepEqual(x.conv2d(filter, Tensor.from([[10]]), shape).toArray(), [[1 + 5 + 10, 2 + 6 + 10, 4 + 8 + 10, 5 + 9 + 10]]);
+  // With padding 1 the output is 4x4 and its corners see only one real pixel.
+  const padded = x.conv2d(filter, Tensor.from([[0]]), { ...shape, padding: 1 }).toArray()[0];
+  assert.equal(padded.length, 16);
+  assert.equal(padded[0], 1, "top-left window: only its bottom-right touches the image");
+  assert.equal(padded[15], 9, "bottom-right window: only its top-left touches the image");
+
+  const pooled = Tensor.from([[1, 2, 5, 6, 3, 4, 7, 8, -1, -2, 0, 9, -3, -4, 1, 2]]).maxPool2d({ channels: 1, height: 4, width: 4 });
+  assert.deepEqual(pooled.toArray(), [[4, 8, -1, 9]]);
+
+  assert.throws(() => x.conv2d(filter, Tensor.from([[0]]), { channels: 1, height: 2, width: 2, size: 2 }), /are not 1x2x2 images/);
+  assert.throws(() => x.conv2d(Tensor.from([[1, 2, 3]]), Tensor.from([[0]]), shape), /filters of 3 values/);
+  assert.throws(() => x.conv2d(filter, Tensor.from([[0, 0]]), shape), /bias must be 1x1/);
+  assert.throws(() => x.maxPool2d({ channels: 1, height: 3, width: 3 }), /does not divide/);
+});
+
 test("the gradient checker catches a wrong derivative", () => {
   // The value says 1.01 * sum(x^2), but the recorded derivative is still that of sum(x^2): 1% off.
   const broken = (a) => {
