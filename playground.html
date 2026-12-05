@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gradlab: watch a neural network learn</title>
+<meta name="description" content="A neural network training live in your browser, on an engine written from scratch in plain JavaScript. Change the data, the network and the optimiser and watch it learn.">
+<meta property="og:title" content="gradlab: watch a neural network learn">
+<meta property="og:description" content="A neural network training live in your browser, on an engine written from scratch.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://velutinous.github.io/gradlab/social.png">
+<meta property="og:url" content="https://velutinous.github.io/gradlab/playground.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='44' fill='%237F5AF0'/><circle cx='50' cy='50' r='20' fill='%232CB67D'/></svg>">
+<style>
+  :root { --bg:#0d0d14; --panel:#16161f; --line:#ffffff1a; --text:#e6e6f0; --muted:#9a9ab0; --purple:#7F5AF0; --green:#2CB67D; --orange:#FF8E3C; }
+  * { box-sizing: border-box; }
+  body { margin:0; color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh;
+    background: radial-gradient(circle at 12% 0%, #7f5af02e, transparent 42%), radial-gradient(circle at 92% 8%, #2cb67d24, transparent 40%), var(--bg); }
+  main { max-width:1080px; margin:0 auto; padding:40px 20px 64px; }
+  h1 { font-size:clamp(30px,5vw,46px); line-height:1.1; margin:0 0 10px; letter-spacing:-0.02em; }
+  h1 span { background:linear-gradient(90deg,var(--purple),var(--green)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lede { color:var(--muted); max-width:680px; margin:0 0 28px; }
+  a { color:#a78bfa; }
+  .lab { display:grid; grid-template-columns:260px minmax(0,1fr) 280px; gap:18px; align-items:start; }
+  @media (max-width:980px) { .lab { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 14px; }
+  label { display:block; font-size:14px; margin:0 0 12px; }
+  label span.v { float:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+  select, input[type=range] { width:100%; margin-top:6px; }
+  select { background:#0d0d14; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:8px; font:inherit; }
+  input[type=range] { accent-color:var(--purple); }
+  .buttons { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+  button { font:inherit; font-weight:600; border-radius:10px; border:1px solid var(--line); background:#0d0d14; color:var(--text); padding:9px 14px; cursor:pointer; }
+  button.primary { background:var(--purple); border-color:var(--purple); color:#fff; flex:1; }
+  button:hover { filter:brightness(1.15); }
+  :focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  .stage { padding:12px; }
+  #field { width:100%; aspect-ratio:1; display:block; border-radius:10px; background:#0d0d14; image-rendering:auto; }
+  .stats { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px; }
+  .stat { background:#0d0d14; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .stat b { display:block; font-size:22px; font-variant-numeric:tabular-nums; }
+  .stat small { color:var(--muted); }
+  #chart { width:100%; height:140px; display:block; }
+  .legend { display:flex; gap:14px; font-size:13px; color:var(--muted); margin-top:8px; flex-wrap:wrap; }
+  .key { display:inline-block; width:18px; height:3px; vertical-align:middle; margin-right:6px; border-radius:2px; }
+  .note { font-size:13px; color:var(--muted); margin:14px 0 0; }
+  .how { margin-top:28px; display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:18px; }
+  .how h3 { margin:0 0 6px; font-size:17px; }
+  .how p { margin:0; color:var(--muted); font-size:15px; }
+  footer { margin-top:32px; color:var(--muted); font-size:14px; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+</style>
+</head>
+<body>
+<main>
+  <nav style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin-bottom:18px"><a href="./">← All demos</a><a href="draw.html">Draw a digit →</a><a href="dream.html">An AI that draws →</a><a href="write.html">The language model →</a><a href="balance.html">Learning to balance →</a><a href="words.html">Word meanings →</a></nav>
+  <h1>Watch a neural network <span>learn</span></h1>
+  <p class="lede">This network is training in your browser right now, on <a href="https://github.com/velutinous/gradlab">gradlab</a>: an engine written from scratch in plain JavaScript, with no libraries. The coloured background is what the network currently believes. The dots are the data it is learning from.</p>
+
+  <div class="lab">
+    <form class="panel" id="controls" onsubmit="return false">
+      <h2>Set it up</h2>
+      <label for="dataset">Data
+        <select id="dataset"><option value="spirals">Spirals (hard)</option><option value="circles">Circles</option><option value="moons">Moons</option><option value="xor">XOR</option></select>
+      </label>
+      <label for="noise">Noise <span class="v" id="noiseV"></span><input id="noise" type="range" min="0" max="0.3" step="0.01" value="0.12"></label>
+      <label for="layers">Hidden layers <span class="v" id="layersV"></span><input id="layers" type="range" min="0" max="4" step="1" value="2"></label>
+      <label for="units">Neurons per layer <span class="v" id="unitsV"></span><input id="units" type="range" min="2" max="48" step="2" value="24"></label>
+      <label for="activation">Activation
+        <select id="activation"><option value="tanh">tanh</option><option value="relu">ReLU</option><option value="sigmoid">sigmoid</option></select>
+      </label>
+      <label for="optimizer">Optimiser
+        <select id="optimizer"><option value="adam">Adam</option><option value="sgd">SGD with momentum</option></select>
+      </label>
+      <label for="lr">Learning rate <span class="v" id="lrV"></span><input id="lr" type="range" min="-3" max="0" step="0.1" value="-1.7"></label>
+      <div class="buttons">
+        <button class="primary" id="play" type="button">Pause</button>
+        <button id="step" type="button">Step</button>
+        <button id="reset" type="button">Restart</button>
+      </div>
+      <p class="note">Try zero hidden layers on Spirals: a network with no hidden layer can only draw straight lines.</p>
+    </form>
+
+    <div class="panel stage">
+      <canvas id="field" width="560" height="560" role="img" aria-label="The network's current prediction for every point in the plane, with the data points drawn on top"></canvas>
+    </div>
+
+    <div class="panel">
+      <h2>How it is doing</h2>
+      <div class="stats">
+        <div class="stat"><b id="sStep">0</b><small>training steps</small></div>
+        <div class="stat"><b id="sLoss">0</b><small>loss</small></div>
+        <div class="stat"><b id="sTrain">0%</b><small>accuracy, seen data</small></div>
+        <div class="stat"><b id="sTest">0%</b><small>accuracy, unseen data</small></div>
+      </div>
+      <canvas id="chart" width="520" height="280" role="img" aria-label="Loss over time for seen and unseen data"></canvas>
+      <div class="legend"><span><i class="key" style="background:#7F5AF0"></i>loss, seen data</span><span><i class="key" style="background:#2CB67D"></i>loss, unseen data</span><span>log scale</span></div>
+      <p class="note"><span id="params"></span> A quarter of the points are held back (drawn hollow) and never used for training, to show whether the network has learned the pattern or only memorised the dots.</p>
+      <p class="sr" aria-live="polite" id="live"></p>
+    </div>
+  </div>
+
+  <section class="how" aria-label="How it works">
+    <div><h3>1. Guess</h3><p>The points go through the network: each layer multiplies by its weights, adds a bias, and bends the result with the activation.</p></div>
+    <div><h3>2. Measure</h3><p>The loss is one number saying how wrong the guesses are. Lower is better.</p></div>
+    <div><h3>3. Trace back</h3><p>The engine replays the calculation in reverse to find how much each weight contributed to the error. This is backpropagation.</p></div>
+    <div><h3>4. Nudge</h3><p>The optimiser moves every weight slightly in the direction that reduces the loss. Repeat a few hundred times.</p></div>
+  </section>
+
+  <p style="margin-top:28px"><a href="draw.html"><b>Draw a digit and have an AI read it →</b></a><br><a href="write.html"><b>Watch a tiny language model write →</b></a><br><a href="balance.html"><b>Watch an AI learn to balance a pole →</b></a><br><a href="words.html"><b>See what a machine thinks words mean →</b></a><br><a href="dream.html"><b>Watch an AI draw its own digits →</b></a></p>
+
+  <footer>Built with <a href="https://github.com/velutinous/gradlab">gradlab</a>. Every gradient in the engine is verified against a numerical check in the test suite.</footer>
+</main>
+
+<script type="module">
+import { Tensor, MLP, SGD, Adam, DATASETS, seeded } from "./lib/index.js";
+
+const $ = (id) => document.getElementById(id);
+const COLORS = [[127, 90, 240], [44, 182, 125], [255, 142, 60]];
+const GRID = 56;                      // the background is predicted on a GRID x GRID lattice
+const VIEW = 1.25;                    // the plane runs from -VIEW to +VIEW
+const field = $("field"), fctx = field.getContext("2d");
+const chart = $("chart"), cctx = chart.getContext("2d");
+const small = document.createElement("canvas"); small.width = small.height = GRID;
+const sctx = small.getContext("2d"), pixels = sctx.createImageData(GRID, GRID);
+const gridInput = Tensor.from(Array.from({ length: GRID * GRID }, (_, i) => [((i % GRID) + 0.5) / GRID * 2 * VIEW - VIEW, VIEW - (Math.floor(i / GRID) + 0.5) / GRID * 2 * VIEW]));
+
+let state, running = !matchMedia("(prefers-reduced-motion: reduce)").matches, seed = 1;
+
+const pick = (data, keep) => {
+  const rows = data.x.toArray().filter((_, i) => keep(i));
+  return { x: Tensor.from(rows), labels: data.labels.filter((_, i) => keep(i)), points: rows };
+};
+
+function setup() {
+  const random = seeded(seed);
+  const all = DATASETS[$("dataset").value](320, { noise: +$("noise").value, random });
+  const hidden = Array.from({ length: +$("layers").value }, () => +$("units").value);
+  const model = new MLP([2, ...hidden, all.classes], { activation: $("activation").value, random });
+  const lr = 10 ** +$("lr").value;
+  const optimizer = $("optimizer").value === "adam" ? new Adam(model.parameters(), { lr }) : new SGD(model.parameters(), { lr: lr * 5, momentum: 0.9 });
+  // Hold back a random quarter. (Random matters: the datasets are generated in a regular class order.)
+  const order = Array.from({ length: all.labels.length }, (_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const held = new Set(order.slice(0, Math.floor(order.length / 4)));
+  state = { model, optimizer, classes: all.classes, train: pick(all, (i) => !held.has(i)), test: pick(all, (i) => held.has(i)), step: 0, history: [] };
+  $("params").textContent = `This network has ${model.parameterCount().toLocaleString()} adjustable numbers.`;
+  measure();
+  draw();
+}
+
+function trainStep() {
+  const { model, optimizer, train } = state;
+  optimizer.zeroGrad();
+  const loss = model.forward(train.x).crossEntropy(train.labels);
+  loss.backward();
+  optimizer.step();
+  state.step++;
+}
+
+function measure() {
+  const { model, train, test } = state;
+  const score = (set) => {
+    const logits = model.forward(set.x);
+    const predicted = model.predict(set.x);
+    return { loss: logits.crossEntropy(set.labels).item(), accuracy: predicted.filter((p, i) => p === set.labels[i]).length / set.labels.length };
+  };
+  const a = score(train), b = score(test);
+  state.now = { train: a, test: b };
+  state.history.push([state.step, a.loss, b.loss]);
+  if (state.history.length > 400) state.history = state.history.filter((_, i) => i % 2 === 0); // thin old points, keep the shape
+}
+
+function draw() {
+  const { model, classes, train, test, now, step } = state;
+  // Background: blend the class colours by the network's confidence in each.
+  const probs = model.probabilities(gridInput);
+  for (let i = 0; i < GRID * GRID; i++) {
+    let r = 0, g = 0, b = 0;
+    for (let c = 0; c < classes; c++) { const p = probs[i * classes + c]; r += p * COLORS[c][0]; g += p * COLORS[c][1]; b += p * COLORS[c][2]; }
+    pixels.data.set([r * 0.55, g * 0.55, b * 0.55, 255], i * 4);
+  }
+  sctx.putImageData(pixels, 0, 0);
+  fctx.imageSmoothingEnabled = true;
+  fctx.drawImage(small, 0, 0, field.width, field.height);
+
+  // Points: colour and shape both show the class. Held-back points are hollow.
+  const px = (v) => (v + VIEW) / (2 * VIEW) * field.width, py = (v) => (VIEW - v) / (2 * VIEW) * field.height;
+  const dot = (x, y, c, hollow) => {
+    fctx.beginPath();
+    const s = 5;
+    if (c === 0) fctx.arc(px(x), py(y), s, 0, Math.PI * 2);
+    else if (c === 1) fctx.rect(px(x) - s, py(y) - s, s * 2, s * 2);
+    else { fctx.moveTo(px(x), py(y) - s * 1.3); fctx.lineTo(px(x) + s * 1.2, py(y) + s); fctx.lineTo(px(x) - s * 1.2, py(y) + s); fctx.closePath(); }
+    fctx.lineWidth = 2; fctx.strokeStyle = hollow ? `rgb(${COLORS[c]})` : "#0d0d14"; fctx.fillStyle = hollow ? "#0d0d14" : `rgb(${COLORS[c]})`;
+    fctx.fill(); fctx.stroke();
+  };
+  train.points.forEach(([x, y], i) => dot(x, y, train.labels[i], false));
+  test.points.forEach(([x, y], i) => dot(x, y, test.labels[i], true));
+
+  $("sStep").textContent = step.toLocaleString();
+  $("sLoss").textContent = now.train.loss.toFixed(3);
+  $("sTrain").textContent = Math.round(now.train.accuracy * 100) + "%";
+  $("sTest").textContent = Math.round(now.test.accuracy * 100) + "%";
+  drawChart();
+}
+
+function drawChart() {
+  const { history } = state, w = chart.width, h = chart.height, pad = 8;
+  cctx.clearRect(0, 0, w, h);
+  cctx.strokeStyle = "#ffffff1a"; cctx.lineWidth = 1;
+  for (let i = 0; i <= 2; i++) { cctx.beginPath(); cctx.moveTo(0, pad + (h - 2 * pad) * i / 2); cctx.lineTo(w, pad + (h - 2 * pad) * i / 2); cctx.stroke(); }
+  if (history.length < 2) return;
+  // A log scale, so the slow late improvements stay visible after the steep early drop.
+  const values = history.flatMap((p) => [p[1], p[2]]).map((v) => Math.log10(Math.max(v, 1e-4)));
+  const top = Math.max(...values), bottom = Math.min(...values, top - 0.5), last = history[history.length - 1][0] || 1;
+  [[2, "#2CB67D"], [1, "#7F5AF0"]].forEach(([k, color]) => {
+    cctx.beginPath(); cctx.strokeStyle = color; cctx.lineWidth = 4; cctx.lineJoin = "round";
+    history.forEach((p, i) => { const x = p[0] / last * w, y = pad + (top - Math.log10(Math.max(p[k], 1e-4))) / (top - bottom) * (h - 2 * pad); i ? cctx.lineTo(x, y) : cctx.moveTo(x, y); });
+    cctx.stroke();
+  });
+}
+
+function labels() {
+  $("noiseV").textContent = (+$("noise").value).toFixed(2);
+  $("layersV").textContent = $("layers").value;
+  $("unitsV").textContent = $("units").value;
+  $("lrV").textContent = (10 ** +$("lr").value).toPrecision(2);
+}
+
+function announce() {
+  const { now, step } = state;
+  $("live").textContent = `After ${step} steps: ${Math.round(now.train.accuracy * 100)}% accurate on seen data, ${Math.round(now.test.accuracy * 100)}% on unseen data.`;
+}
+
+function frame() {
+  if (running) {
+    for (let i = 0; i < 3; i++) trainStep(); // a few steps per frame: slow enough to watch the boundary form
+    measure();
+    draw();
+    if (state.step % 300 === 0) announce();
+  }
+  requestAnimationFrame(frame);
+}
+
+for (const id of ["dataset", "noise", "layers", "units", "activation", "optimizer", "lr"]) $(id).addEventListener("input", () => { labels(); setup(); });
+$("play").addEventListener("click", () => { running = !running; $("play").textContent = running ? "Pause" : "Train"; if (!running) announce(); });
+$("step").addEventListener("click", () => { trainStep(); measure(); draw(); announce(); });
+$("reset").addEventListener("click", () => { seed++; setup(); });
+
+$("play").textContent = running ? "Pause" : "Train";
+labels();
+setup();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

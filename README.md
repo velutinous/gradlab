@@ -14,7 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="https://velutinous.github.io/gradlab/"><b>Watch a network train in your browser →</b></a><br>
+  <a href="https://velutinous.github.io/gradlab/"><b>See all six demos on one page →</b></a><br>
+  <a href="https://velutinous.github.io/gradlab/playground.html"><b>Watch a network train in your browser →</b></a><br>
   <a href="https://velutinous.github.io/gradlab/draw.html"><b>Draw a digit and have an AI read it →</b></a><br>
   <a href="https://velutinous.github.io/gradlab/write.html"><b>Watch a tiny language model write →</b></a><br>
   <a href="https://velutinous.github.io/gradlab/balance.html"><b>Watch an AI learn to balance →</b></a><br>
@@ -23,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="https://velutinous.github.io/gradlab/"><img src="social.png" alt="The gradlab playground: a network that has learned to separate three interleaved spirals, with its loss curve" width="760" /></a>
+  <a href="https://velutinous.github.io/gradlab/playground.html"><img src="social.png" alt="The gradlab playground: a network that has learned to separate three interleaved spirals, with its loss curve" width="760" /></a>
 </p>
 
 ---
@@ -254,7 +255,8 @@ The saved vectors are stored as one byte per number, which makes the file 242 KB
 | `lib/digits.js` | Reads the MNIST file format and prepares a drawing for the network. |
 | `lib/gradcheck.js` | The gradient checker used to verify the engine. |
 | `scripts/train.js`, `scripts/train-digits.js` | Train the two models and save them to `models/`. |
-| `index.html`, `draw.html`, `write.html`, `balance.html`, `words.html`, `dream.html` | The six live pages. |
+| `index.html` | The front page that presents the demos. |
+| `playground.html`, `draw.html`, `write.html`, `balance.html`, `words.html`, `dream.html` | The six live demos. |
 
 ## How do you know the maths is right?
 
