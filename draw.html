@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gradlab: draw a digit and an AI reads it</title>
+<meta name="description" content="Draw a number and a neural network reads your handwriting, live in your browser. Trained from scratch on 60,000 real handwritten digits, 98.3% accurate on ones it never saw.">
+<meta property="og:title" content="gradlab: draw a digit and an AI reads it">
+<meta property="og:description" content="A neural network that reads your handwriting, live in your browser. Built and trained from scratch.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://velutinous.github.io/gradlab/social-draw.png">
+<meta property="og:url" content="https://velutinous.github.io/gradlab/draw.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='44' fill='%237F5AF0'/><circle cx='50' cy='50' r='20' fill='%232CB67D'/></svg>">
+<style>
+  :root { --bg:#0d0d14; --panel:#16161f; --line:#ffffff1a; --text:#e6e6f0; --muted:#9a9ab0; --purple:#7F5AF0; --green:#2CB67D; }
+  * { box-sizing: border-box; }
+  body { margin:0; color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh;
+    background: radial-gradient(circle at 12% 0%, #7f5af02e, transparent 42%), radial-gradient(circle at 92% 8%, #2cb67d24, transparent 40%), var(--bg); }
+  main { max-width:1080px; margin:0 auto; padding:40px 20px 64px; }
+  nav { font-size:14px; margin-bottom:18px; display:flex; gap:18px; flex-wrap:wrap; }
+  h1 { font-size:clamp(30px,5vw,46px); line-height:1.1; margin:0 0 10px; letter-spacing:-0.02em; }
+  h1 span { background:linear-gradient(90deg,var(--purple),var(--green)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lede { color:var(--muted); max-width:700px; margin:0 0 28px; }
+  a { color:#a78bfa; }
+  .lab { display:grid; grid-template-columns:minmax(280px,360px) minmax(0,1fr) 260px; gap:18px; align-items:start; }
+  @media (max-width:980px) { .lab { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 14px; }
+  #pad { width:100%; aspect-ratio:1; display:block; border-radius:10px; background:#000; border:1px solid var(--line); touch-action:none; cursor:crosshair; }
+  .buttons { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  button { font:inherit; font-weight:600; border-radius:10px; border:1px solid var(--line); background:#0d0d14; color:var(--text); padding:9px 14px; cursor:pointer; flex:1; }
+  button.primary { background:var(--purple); border-color:var(--purple); color:#fff; }
+  button:hover { filter:brightness(1.15); }
+  :focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  .answer { display:flex; align-items:center; gap:18px; margin-bottom:16px; min-height:96px; }
+  #guess { font-size:88px; font-weight:800; line-height:1; width:70px; text-align:center; background:linear-gradient(135deg,var(--purple),var(--green)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #sure { color:var(--muted); }
+  #sure b { color:var(--text); font-size:20px; display:block; }
+  .bars { display:grid; gap:6px; }
+  .bar { display:grid; grid-template-columns:18px 1fr 48px; gap:10px; align-items:center; font-variant-numeric:tabular-nums; font-size:14px; }
+  .track { height:14px; background:#0d0d14; border-radius:4px; overflow:hidden; }
+  .fill { height:100%; width:0; background:var(--purple); border-radius:4px; transition:width .12s; }
+  .bar.top .fill { background:var(--green); }
+  .bar span:last-child { text-align:right; color:var(--muted); }
+  #seen { width:140px; height:140px; image-rendering:pixelated; border-radius:8px; border:1px solid var(--line); background:#000; display:block; }
+  .note { font-size:13px; color:var(--muted); margin:10px 0 0; }
+  .facts { margin:14px 0 0; padding:0; list-style:none; font-size:14px; }
+  .facts li { display:flex; justify-content:space-between; gap:12px; padding:5px 0; border-bottom:1px solid var(--line); }
+  .facts b { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  footer { margin-top:32px; color:var(--muted); font-size:14px; max-width:760px; }
+  @media (prefers-reduced-motion: reduce) { .fill { transition:none; } }
+</style>
+</head>
+<body>
+<main>
+  <nav><a href="./">← The network playground</a><a href="write.html">The language model →</a></nav>
+  <h1>Draw a digit. <span>An AI reads it.</span></h1>
+  <p class="lede">This neural network learned to read handwriting from 60,000 real handwritten digits. It runs on <a href="https://github.com/velutinous/gradlab">gradlab</a>, an engine written from scratch, entirely in your browser. Nothing you draw leaves this page.</p>
+
+  <div class="lab">
+    <div class="panel">
+      <h2>Draw here</h2>
+      <canvas id="pad" width="280" height="280" aria-label="Drawing area. Draw one digit from 0 to 9 with a mouse, finger or pen. Or use the example button."></canvas>
+      <div class="buttons">
+        <button class="primary" id="clear" type="button">Clear</button>
+        <button id="example" type="button">Show me an example</button>
+      </div>
+      <p class="note">Draw one digit, large. Examples are real handwriting the network never trained on.</p>
+    </div>
+
+    <div class="panel">
+      <h2>What it thinks</h2>
+      <div class="answer">
+        <div id="guess" aria-hidden="true">?</div>
+        <div id="sure">Draw a digit to start.</div>
+      </div>
+      <div class="bars" id="bars" role="img" aria-label="How confident the network is in each digit"></div>
+      <p class="note" id="live" aria-live="polite"></p>
+    </div>
+
+    <div class="panel">
+      <h2>What it sees</h2>
+      <canvas id="seen" width="28" height="28" role="img" aria-label="Your drawing shrunk to the 28 by 28 pixel picture the network actually reads"></canvas>
+      <p class="note">Your drawing is cropped, shrunk to 28 × 28 pixels and centred, the same way the training digits were prepared.</p>
+      <ul class="facts" id="facts"></ul>
+    </div>
+  </div>
+
+  <footer>How good is it? On 10,000 handwritten digits it never saw during training it gets <b id="accuracy">98</b>% right. Its training data was written by American office workers and students in the 1990s, so it can stumble on other styles, such as a 7 with a bar through it or a 1 with a long flag. Built with <a href="https://github.com/velutinous/gradlab">gradlab</a>.</footer>
+</main>
+
+<script type="module">
+import { Tensor, MLP, softmaxRows, prepareDrawing, SIZE } from "./lib/index.js";
+
+const $ = (id) => document.getElementById(id);
+const pad = $("pad"), ctx = pad.getContext("2d", { willReadFrequently: true });
+const seen = $("seen"), sctx = seen.getContext("2d");
+const PIXELS = SIZE * SIZE;
+let model, drawing = false, last = null, sample = null, pending = false;
+
+// Ten bars, one per digit.
+const bars = Array.from({ length: 10 }, (_, d) => {
+  const row = document.createElement("div"); row.className = "bar";
+  const name = document.createElement("span"); name.textContent = d;
+  const track = document.createElement("div"); track.className = "track";
+  const fill = document.createElement("div"); fill.className = "fill"; track.append(fill);
+  const value = document.createElement("span"); value.textContent = "0%";
+  row.append(name, track, value);
+  $("bars").append(row);
+  return { row, fill, value };
+});
+
+function blank() {
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, pad.width, pad.height);
+  sctx.fillStyle = "#000"; sctx.fillRect(0, 0, SIZE, SIZE);
+  $("guess").textContent = "?";
+  $("sure").textContent = "Draw a digit to start.";
+  $("live").textContent = "";
+  bars.forEach((b) => { b.fill.style.width = "0"; b.value.textContent = "0%"; b.row.classList.remove("top"); });
+}
+
+/** Show a 784-pixel picture and what the network makes of it. */
+function read(pixels) {
+  const image = sctx.createImageData(SIZE, SIZE);
+  for (let i = 0; i < PIXELS; i++) { const v = Math.round(pixels[i] * 255); image.data.set([v, v, v, 255], i * 4); }
+  sctx.putImageData(image, 0, 0);
+  const logits = model.forward(new Tensor(1, PIXELS, pixels));
+  const probs = softmaxRows(logits.data, 1, 10);
+  const best = probs.indexOf(Math.max(...probs));
+  bars.forEach((b, d) => { b.fill.style.width = (probs[d] * 100).toFixed(1) + "%"; b.value.textContent = Math.round(probs[d] * 100) + "%"; b.row.classList.toggle("top", d === best); });
+  $("guess").textContent = best;
+  const pct = Math.round(probs[best] * 100);
+  const sure = $("sure"); sure.textContent = ""; const b = document.createElement("b");
+  b.textContent = pct >= 90 ? "Confident" : pct >= 60 ? "Fairly sure" : "Not sure";
+  sure.append(b, `${pct}% likely a ${best}`);
+  return { best, pct };
+}
+
+function readPad() {
+  pending = false;
+  if (!model) return;
+  const rgba = ctx.getImageData(0, 0, pad.width, pad.height).data;
+  const ink = new Float64Array(pad.width * pad.height);
+  for (let i = 0; i < ink.length; i++) ink[i] = rgba[i * 4] / 255;
+  const pixels = prepareDrawing(ink, pad.width, pad.height);
+  return pixels ? read(pixels) : null;
+}
+const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(readPad); } };
+
+const point = (e) => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * pad.width, (e.clientY - r.top) / r.height * pad.height]; };
+function stroke(from, to) {
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 20; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(...to); ctx.stroke();
+}
+pad.addEventListener("pointerdown", (e) => { e.preventDefault(); pad.setPointerCapture(e.pointerId); drawing = true; last = point(e); stroke(last, [last[0] + 0.01, last[1]]); schedule(); });
+pad.addEventListener("pointermove", (e) => { if (!drawing) return; const p = point(e); stroke(last, p); last = p; schedule(); });
+const finish = () => { if (!drawing) return; drawing = false; const r = readPad(); if (r) $("live").textContent = `The network reads this as a ${r.best}, ${r.pct}% likely.`; };
+pad.addEventListener("pointerup", finish);
+pad.addEventListener("pointercancel", finish);
+
+$("clear").addEventListener("click", blank);
+
+$("example").addEventListener("click", async () => {
+  if (!sample) sample = new Uint8Array(await (await fetch("./data/digits-sample.bin")).arrayBuffer());
+  const index = Math.floor(Math.random() * (sample.length / (PIXELS + 1)));
+  const truth = sample[index * (PIXELS + 1)];
+  const bytes = sample.subarray(index * (PIXELS + 1) + 1, (index + 1) * (PIXELS + 1));
+  // Paint the example onto the pad, enlarged, so it can be drawn over.
+  const image = ctx.createImageData(pad.width, pad.height), k = pad.width / SIZE;
+  for (let y = 0; y < pad.height; y++) for (let x = 0; x < pad.width; x++) {
+    const v = bytes[Math.floor(y / k) * SIZE + Math.floor(x / k)];
+    image.data.set([v, v, v, 255], (y * pad.width + x) * 4);
+  }
+  ctx.putImageData(image, 0, 0);
+  const r = read(Float64Array.from(bytes, (v) => v / 255));
+  $("live").textContent = `This example was written as a ${truth}. The network reads it as a ${r.best}${r.best === truth ? ", correct." : ", which is wrong: it does make mistakes."}`;
+});
+
+blank();
+try {
+  const saved = await (await fetch("./models/digits.json")).json();
+  model = MLP.fromJSON(saved);
+  $("accuracy").textContent = (saved.accuracy * 100).toFixed(1);
+  // Its most common mistakes, straight from the test results.
+  const slips = [];
+  saved.confusion.forEach((row, truth) => row.forEach((n, guess) => truth !== guess && slips.push({ truth, guess, n })));
+  slips.sort((a, b) => b.n - a.n);
+  const fact = (name, value) => { const li = document.createElement("li"); const b = document.createElement("b"); li.textContent = name; b.textContent = value; li.append(b); return li; };
+  $("facts").replaceChildren(
+    fact("Parameters", model.parameterCount().toLocaleString()),
+    fact("Trained on", "60,000 digits"),
+    fact("Accuracy, unseen", (saved.accuracy * 100).toFixed(2) + "%"),
+    ...slips.slice(0, 3).map((s) => fact(`Reads a ${s.truth} as a ${s.guess}`, `${s.n} in ${saved.confusion[s.truth].reduce((a, b) => a + b, 0).toLocaleString()}`)),
+  );
+} catch (error) {
+  $("sure").textContent = "Could not load the model.";
+  console.error(error);
+}
+</script>
+</body>
+</html>

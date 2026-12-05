@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>A neural network engine written from scratch in plain JavaScript.</b><br>
-  Automatic differentiation, layers, optimisers and a small GPT-style language model. Every gradient is verified. Zero dependencies.
+  Automatic differentiation, layers and optimisers, plus two real models trained on it: a handwriting reader and a small GPT-style language model. Every gradient is verified. Zero dependencies.
 </p>
 
 <p align="center">
@@ -15,6 +15,7 @@
 
 <p align="center">
   <a href="https://velutinous.github.io/gradlab/"><b>Watch a network train in your browser →</b></a><br>
+  <a href="https://velutinous.github.io/gradlab/draw.html"><b>Draw a digit and have an AI read it →</b></a><br>
   <a href="https://velutinous.github.io/gradlab/write.html"><b>Watch a tiny language model write →</b></a>
 </p>
 
@@ -67,6 +68,34 @@ const y = x.mul(x).add(x);   // y = x² + x
 y.backward();
 x.grad[0];                   // 7, because dy/dx = 2x + 1
 ```
+
+## A handwriting reader, trained on real data
+
+<p align="center">
+  <a href="https://velutinous.github.io/gradlab/draw.html"><img src="social-draw.png" alt="The draw page: a hand-drawn 3, the network's answer of 3 at 98% confidence, and the 28 by 28 picture it actually read" width="760" /></a>
+</p>
+
+The [draw page](https://velutinous.github.io/gradlab/draw.html) runs a network trained on MNIST: 60,000 handwritten digits, the standard first benchmark in machine learning.
+
+| | |
+|---|---|
+| Accuracy on 10,000 digits it never trained on | **98.34%** |
+| Network | 784 → 128 → 64 → 10, ReLU, 109,386 parameters |
+| Training | 12 passes with Adam, under 5 minutes on one CPU core |
+| Its most common mistake | reading a 5 as a 3 (12 times in 892) |
+
+```bash
+node scripts/train-digits.js     # downloads MNIST, trains, saves models/digits.json
+```
+
+Two things make it work on your drawing and not only on the benchmark:
+
+- **The drawing is prepared the way the training digits were**: cropped to the ink, scaled so the longer side is 20 pixels, and centred on its centre of mass in a 28 × 28 frame. The page shows you the result.
+- **Training nudges every digit by up to 2 pixels** in a random direction each time it is seen, so the network cannot rely on exact position.
+
+The tests re-measure accuracy on 500 held-out digits kept in the repository, check each of the ten digits separately, and push real digits through the full drawing pipeline at different sizes and positions.
+
+It has limits. The training handwriting is American, from the 1990s, so a 7 with a bar or a 1 with a long flag can be misread. A network of this type, with no convolutions, tops out around 98 to 99%.
 
 ## A language model, from the same engine
 
@@ -129,9 +158,10 @@ The page also shows what the model is paying attention to as it picks each lette
 | `lib/optim.js` | `SGD` with momentum and weight decay, and `Adam`. |
 | `lib/data.js` | Four small datasets (spirals, circles, moons, XOR) and a seeded random generator, so every run can be repeated exactly. |
 | `lib/lm.js` | `TinyGPT`, a small transformer language model, and a character tokenizer. |
+| `lib/digits.js` | Reads the MNIST file format and prepares a drawing for the network. |
 | `lib/gradcheck.js` | The gradient checker used to verify the engine. |
-| `scripts/train.js` | Trains the language model and saves it to `models/`. |
-| `index.html`, `write.html` | The two live pages. |
+| `scripts/train.js`, `scripts/train-digits.js` | Train the two models and save them to `models/`. |
+| `index.html`, `draw.html`, `write.html` | The three live pages. |
 
 ## How do you know the maths is right?
 
@@ -145,7 +175,7 @@ A bug in a gradient does not crash. The network just learns a bit worse, and nob
 - **Numerical edge cases are covered.** Scores of plus and minus 1000 give finite losses and gradients, and a calculation 50,000 steps deep does not overflow the stack.
 
 ```bash
-node --test    # 49 tests, about ten seconds
+node --test    # 57 tests, about ten seconds
 ```
 
 ## Design notes
@@ -157,7 +187,7 @@ node --test    # 49 tests, about ten seconds
 
 ## What it is not
 
-- It runs on the CPU, in double precision. There is no GPU support, so it suits small networks and datasets.
+- It runs on the CPU, in double precision. There is no GPU support, so it suits small networks and datasets. MNIST is about as large as is comfortable.
 - Tensors are two-dimensional, so the language model handles one stretch of text at a time. There are no convolutions or recurrent layers.
 - The language model is tiny: about a hundred thousand parameters, reading single characters. It learns spelling and the shape of a script, and writes convincing nonsense. It does not understand anything.
 - The playground reports accuracy on a held-back quarter of a small synthetic dataset. That demonstrates the idea of generalisation, not a rigorous evaluation.
