@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gradlab: watch an AI learn to balance a pole</title>
+<meta name="description" content="An agent that starts out knowing nothing and learns, by trial and error in your browser, to balance a pole on a moving cart. Built from scratch.">
+<meta property="og:title" content="gradlab: watch an AI learn to balance a pole">
+<meta property="og:description" content="It starts out knowing nothing. About 200 failed attempts later it can balance a pole. Watch it learn, live.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://velutinous.github.io/gradlab/social-balance.png">
+<meta property="og:url" content="https://velutinous.github.io/gradlab/balance.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='44' fill='%237F5AF0'/><circle cx='50' cy='50' r='20' fill='%232CB67D'/></svg>">
+<style>
+  :root { --bg:#0d0d14; --panel:#16161f; --line:#ffffff1a; --text:#e6e6f0; --muted:#9a9ab0; --purple:#7F5AF0; --green:#2CB67D; }
+  * { box-sizing: border-box; }
+  body { margin:0; color:var(--text); font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh;
+    background: radial-gradient(circle at 12% 0%, #7f5af02e, transparent 42%), radial-gradient(circle at 92% 8%, #2cb67d24, transparent 40%), var(--bg); }
+  main { max-width:1080px; margin:0 auto; padding:40px 20px 64px; }
+  nav { font-size:14px; margin-bottom:18px; }
+  h1 { font-size:clamp(30px,5vw,46px); line-height:1.1; margin:0 0 10px; letter-spacing:-0.02em; }
+  h1 span { background:linear-gradient(90deg,var(--purple),var(--green)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .lede { color:var(--muted); max-width:700px; margin:0 0 28px; }
+  a { color:#a78bfa; }
+  .lab { display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:18px; align-items:start; }
+  @media (max-width:900px) { .lab { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 14px; }
+  label { display:block; font-size:14px; margin:0 0 12px; }
+  label span.v { float:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; margin-top:6px; accent-color:var(--purple); }
+  .buttons { display:flex; gap:8px; flex-wrap:wrap; }
+  button { font:inherit; font-weight:600; border-radius:10px; border:1px solid var(--line); background:#0d0d14; color:var(--text); padding:9px 14px; cursor:pointer; }
+  button.primary { background:var(--purple); border-color:var(--purple); color:#fff; flex:1; }
+  button:hover { filter:brightness(1.15); }
+  button:disabled { opacity:.5; cursor:default; }
+  :focus-visible { outline:2px solid var(--green); outline-offset:2px; }
+  .note { font-size:13px; color:var(--muted); margin:10px 0 0; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  th, td { text-align:right; padding:4px 6px; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:500; }
+  .facts { margin:0 0 14px; padding:0; list-style:none; font-size:14px; }
+  .facts li { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px solid var(--line); }
+  .facts b { font-variant-numeric:tabular-nums; }
+  footer { margin-top:32px; color:var(--muted); font-size:14px; }
+
+  canvas { display:block; width:100%; height:auto; background:#0d0d14; border:1px solid var(--line); border-radius:10px; }
+  h3 { font-size:15px; margin:18px 0 6px; }
+  #status { font-size:15px; margin:12px 0 0; min-height:1.5em; }
+  #status b { color:var(--green); }
+</style>
+</head>
+<body>
+<main>
+  <nav style="display:flex;gap:18px;flex-wrap:wrap"><a href="./">← The network playground</a><a href="draw.html">Draw a digit →</a><a href="write.html">The language model →</a></nav>
+  <h1>An AI <span>learning to balance</span></h1>
+  <p class="lede">The purple cart can only do two things: push left or push right. Nobody tells it which is correct. It starts out choosing at random, the pole falls, and it tries again. Each batch of failures nudges it towards whatever kept the pole up a little longer. This is reinforcement learning, running on <a href="https://github.com/velutinous/gradlab">gradlab</a>, an engine written from scratch. All of it happens in your browser.</p>
+
+  <div class="lab">
+    <div class="panel">
+      <h2>What it is doing right now</h2>
+      <canvas id="stage" width="1440" height="560" role="img" aria-label="A cart on a track with a pole hinged on top. The cart moves left and right to keep the pole upright."></canvas>
+      <p id="status" role="status">Loading…</p>
+      <h3>How long it stays up, as it practises</h3>
+      <canvas id="chart" width="1440" height="440" role="img" aria-label="Chart of the average time the pole stayed up in each batch of practice attempts"></canvas>
+      <p class="note">Each point is the average of 8 practice attempts. The top of the chart is 10 seconds, where an attempt is stopped and counted as a success.</p>
+    </div>
+
+    <div class="panel">
+      <h2>Try it</h2>
+      <div class="buttons">
+        <button class="primary" id="practise" type="button" disabled>Loading…</button>
+        <button id="again" type="button">Start over</button>
+      </div>
+      <div class="buttons" style="margin-top:8px">
+        <button id="nudge" type="button" style="flex:1">Knock the pole</button>
+      </div>
+      <p class="note">Knock the pole to see whether it can recover. Before practice it cannot. Afterwards it usually can.</p>
+
+      <h2 style="margin-top:22px">Progress</h2>
+      <ul class="facts">
+        <li>Practice attempts <b id="attempts">0</b></li>
+        <li>This attempt <b id="now">0.0 s</b></li>
+        <li>Longest on screen <b id="best">0.0 s</b></li>
+        <li>Recent practice average <b id="average">not started</b></li>
+      </ul>
+      <h2 style="margin-top:22px">About this agent</h2>
+      <ul class="facts">
+        <li>What it sees <b>4 numbers</b></li>
+        <li>What it can do <b>push left or right</b></li>
+        <li>Parameters <b id="parameters"></b></li>
+        <li>Starts with <b>random weights</b></li>
+      </ul>
+      <p class="note">The four numbers are the cart's position and speed, and the pole's angle and how fast it is tipping. An attempt ends when the pole leans more than 12° or the cart leaves the track. Every run of this page learns from scratch, so no two runs are the same.</p>
+    </div>
+  </div>
+  <footer>Part of <a href="https://github.com/velutinous/gradlab">gradlab</a>. The physics, the agent and the learning rule are in <a href="https://github.com/velutinous/gradlab/blob/main/lib/cartpole.js">cartpole.js</a> and <a href="https://github.com/velutinous/gradlab/blob/main/lib/rl.js">rl.js</a>.</footer>
+</main>
+<script type="module">
+import { PolicyAgent, playCartpole, CARTPOLE, start, physics, failed, observe } from "./lib/index.js";
+
+const $ = (id) => document.getElementById(id);
+const stage = $("stage"), chart = $("chart"), button = $("practise");
+const BATCH = 8, PACE = 350; // one batch of practice every 350 ms, so the learning is slow enough to watch
+let agent, state, steps, best, history, attempts, practising, learned, lastBatch, lastFrame, owed, pauseUntil, kick, running = false;
+
+function fresh() {
+  agent = new PolicyAgent();
+  state = start(); steps = 0; best = 0; history = []; attempts = 0; practising = false; learned = false; owed = 0; pauseUntil = 0; kick = 0;
+  $("parameters").textContent = (agent.policy.parameterCount() + agent.critic.parameterCount()).toLocaleString();
+  $("attempts").textContent = "0"; $("average").textContent = "not started"; $("best").textContent = "0.0 s";
+  button.textContent = "Start practising";
+  say("It has not practised yet. Its pushes are random, so the pole falls in under a second.");
+  drawChart();
+}
+const say = (text) => ($("status").textContent = text);
+const seconds = (n) => (n * CARTPOLE.dt).toFixed(1) + " s";
+
+function practiseOnce() {
+  const played = Array.from({ length: BATCH }, () => playCartpole(agent));
+  agent.learn(played);
+  attempts += BATCH;
+  history.push(played.reduce((n, e) => n + e.steps, 0) / BATCH);
+  $("attempts").textContent = attempts.toLocaleString();
+  $("average").textContent = seconds(history.at(-1));
+  drawChart();
+  if (history.length >= 5 && history.slice(-5).every((a) => a >= 450)) {
+    learned = true; practising = false; button.textContent = "Practise more";
+    say(`Learned. After ${attempts} practice attempts it keeps the pole up. Try knocking it.`);
+  } else say(`Practising: ${attempts} attempts so far, lasting ${seconds(history.at(-1))} on average.`);
+}
+
+function frame(time) {
+  if (!running) return;
+  const elapsed = Math.min(100, time - (lastFrame ?? time));
+  lastFrame = time;
+  if (practising && time - lastBatch >= PACE) { lastBatch = time; practiseOnce(); }
+  if (time >= pauseUntil) {
+    owed += elapsed;
+    while (owed >= CARTPOLE.dt * 1000) {
+      owed -= CARTPOLE.dt * 1000;
+      // Once it has learned, show its best judgement. Before that, show it as it practises, chance and all.
+      const action = agent.act(observe(state), { greedy: learned });
+      state = physics(state, action === 1 ? CARTPOLE.push : -CARTPOLE.push);
+      if (kick) { state.spin += kick; kick = 0; }
+      steps++;
+      if (failed(state)) { draw(true); state = start(); steps = 0; owed = 0; pauseUntil = time + 450; break; }
+    }
+    best = Math.max(best, steps);
+    $("now").textContent = seconds(steps);
+    $("best").textContent = seconds(best);
+    if (time >= pauseUntil) draw(false);
+  }
+  requestAnimationFrame(frame);
+}
+
+function draw(fell) {
+  const c = stage.getContext("2d"), W = stage.width, H = stage.height;
+  const metre = W / 6.4, ground = H * 0.78, cx = W / 2 + state.x * metre;
+  c.clearRect(0, 0, W, H);
+  c.strokeStyle = "#ffffff30"; c.lineWidth = 4; c.beginPath(); c.moveTo(W / 2 - 2.4 * metre - 60, ground + 34); c.lineTo(W / 2 + 2.4 * metre + 60, ground + 34); c.stroke();
+  c.fillStyle = "#ffffff30";
+  for (const edge of [-2.4, 2.4]) c.fillRect(W / 2 + edge * metre + Math.sign(edge) * 60 - 3, ground - 6, 6, 40); // ends of the track
+  c.fillStyle = fell ? "#ff8e3c" : "#7F5AF0"; c.beginPath(); c.roundRect(cx - 60, ground - 30, 120, 60, 12); c.fill();
+  c.fillStyle = "#0d0d14"; for (const wheel of [-36, 36]) { c.beginPath(); c.arc(cx + wheel, ground + 30, 13, 0, 7); c.fill(); c.strokeStyle = "#ffffff60"; c.lineWidth = 3; c.stroke(); }
+  const length = 2 * CARTPOLE.halfLength * metre * 1.5; // drawn longer than life so the lean is easy to see
+  c.strokeStyle = fell ? "#ff8e3c" : "#2CB67D"; c.lineWidth = 14; c.lineCap = "round";
+  c.beginPath(); c.moveTo(cx, ground - 30); c.lineTo(cx + Math.sin(state.angle) * length, ground - 30 - Math.cos(state.angle) * length); c.stroke();
+  c.fillStyle = "#e6e6f0"; c.beginPath(); c.arc(cx, ground - 30, 9, 0, 7); c.fill();
+}
+
+function drawChart() {
+  const c = chart.getContext("2d"), W = chart.width, H = chart.height, pad = { l: 90, r: 20, t: 20, b: 50 };
+  c.clearRect(0, 0, W, H);
+  c.font = "24px system-ui, sans-serif"; c.fillStyle = "#9a9ab0"; c.strokeStyle = "#ffffff1a"; c.lineWidth = 2;
+  const y = (v) => pad.t + (1 - v / CARTPOLE.maxSteps) * (H - pad.t - pad.b);
+  for (const tick of [0, 250, 500]) { c.beginPath(); c.moveTo(pad.l, y(tick)); c.lineTo(W - pad.r, y(tick)); c.stroke(); c.textAlign = "right"; c.fillText(seconds(tick), pad.l - 12, y(tick) + 8); }
+  const span = Math.max(40, history.length);
+  c.textAlign = "left"; c.fillText("0", pad.l, H - 14); c.textAlign = "right"; c.fillText(`${span * BATCH} practice attempts`, W - pad.r, H - 14);
+  if (!history.length) return;
+  const x = (i) => pad.l + (i / (span - 1)) * (W - pad.l - pad.r);
+  c.strokeStyle = "#2CB67D"; c.lineWidth = 5; c.lineJoin = "round"; c.beginPath();
+  history.forEach((v, i) => (i ? c.lineTo(x(i), y(v)) : c.moveTo(x(i), y(v)))); c.stroke();
+  c.fillStyle = "#2CB67D"; c.beginPath(); c.arc(x(history.length - 1), y(history.at(-1)), 9, 0, 7); c.fill();
+}
+
+function run() { if (running) return; running = true; lastFrame = undefined; requestAnimationFrame(frame); }
+button.addEventListener("click", () => {
+  practising = !practising; lastBatch = performance.now();
+  button.textContent = practising ? "Pause practice" : "Keep practising";
+  if (practising) learned = false;
+  run();
+});
+$("again").addEventListener("click", () => { fresh(); draw(false); run(); });
+$("nudge").addEventListener("click", () => { kick = (Math.random() < 0.5 ? -1 : 1) * 0.4; run(); });
+
+fresh();
+draw(false);
+button.disabled = false;
+// People who ask their device for less motion get a still picture until they press a button.
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) run();
+</script>
+</body>
+</html>

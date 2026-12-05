@@ -16,7 +16,8 @@
 <p align="center">
   <a href="https://velutinous.github.io/gradlab/"><b>Watch a network train in your browser →</b></a><br>
   <a href="https://velutinous.github.io/gradlab/draw.html"><b>Draw a digit and have an AI read it →</b></a><br>
-  <a href="https://velutinous.github.io/gradlab/write.html"><b>Watch a tiny language model write →</b></a>
+  <a href="https://velutinous.github.io/gradlab/write.html"><b>Watch a tiny language model write →</b></a><br>
+  <a href="https://velutinous.github.io/gradlab/balance.html"><b>Watch an AI learn to balance →</b></a>
 </p>
 
 <p align="center">
@@ -173,6 +174,25 @@ All three had the same 2,500 training steps. The word-piece model is better on b
 
 The [writing page](https://velutinous.github.io/gradlab/write.html) runs the 512 word-piece model. It shows each chunk as a box, shaded by how much attention the model paid to it, read straight from the attention weights.
 
+## Learning by trial and error
+
+Everything above learns from examples with the right answer attached. Reinforcement learning has no right answers: the agent acts, sees how things turn out, and adjusts. `lib/cartpole.js` is the classic test, a pole hinged on a cart, with the physics written out as pure functions. `lib/rl.js` is the agent: a policy network that chooses "push left" or "push right", a critic network that predicts how well things are going, and the REINFORCE rule that makes moves which turned out better than the critic expected more likely.
+
+```js
+import { PolicyAgent, playCartpole } from "./lib/index.js";
+
+const agent = new PolicyAgent();
+for (let batch = 0; batch < 40; batch++) {
+  const attempts = Array.from({ length: 8 }, () => playCartpole(agent));   // try, and fall over
+  agent.learn(attempts);                                                    // do more of what worked
+}
+playCartpole(agent, { greedy: true }).steps;   // 500: the full ten seconds
+```
+
+An untrained agent drops the pole in about half a second. Across 30 different random starting points, every one learned to hold it for the full ten seconds, after between 88 and 432 practice attempts (about 200 is typical), which takes one to three seconds of computing. That is fast enough that the [balancing page](https://velutinous.github.io/gradlab/balance.html) does not load a trained model at all: it learns from scratch in front of you, slowed down so you can watch, and then lets you knock the pole to see it recover.
+
+The honest limits: this is a small, well-understood problem, with four numbers in and two choices out. An agent that has only just learned can still be knocked over, and one in ten drifts off the end of the track if left running for a minute.
+
 ## What is inside
 
 | File | What it does |
@@ -183,11 +203,13 @@ The [writing page](https://velutinous.github.io/gradlab/write.html) runs the 512
 | `lib/data.js` | Four small datasets (spirals, circles, moons, XOR) and a seeded random generator, so every run can be repeated exactly. |
 | `lib/lm.js` | `TinyGPT`, a small transformer language model, and a character tokenizer. |
 | `lib/bpe.js` | `BPETokenizer`, byte-pair encoding: learns a vocabulary of word pieces from text. |
+| `lib/cartpole.js` | The pole-balancing problem: physics, rules and what the agent sees. |
+| `lib/rl.js` | `PolicyAgent`, which learns by trial and error (REINFORCE with a learned baseline). |
 | `lib/cnn.js` | `ConvNet`, a small convolutional network for 28 × 28 pictures. |
 | `lib/digits.js` | Reads the MNIST file format and prepares a drawing for the network. |
 | `lib/gradcheck.js` | The gradient checker used to verify the engine. |
 | `scripts/train.js`, `scripts/train-digits.js` | Train the two models and save them to `models/`. |
-| `index.html`, `draw.html`, `write.html` | The three live pages. |
+| `index.html`, `draw.html`, `write.html`, `balance.html` | The four live pages. |
 
 ## How do you know the maths is right?
 
@@ -201,7 +223,7 @@ A bug in a gradient does not crash. The network just learns a bit worse, and nob
 - **Numerical edge cases are covered.** Scores of plus and minus 1000 give finite losses and gradients, and a calculation 50,000 steps deep does not overflow the stack.
 
 ```bash
-node --test    # 72 tests, about fifteen seconds
+node --test    # 83 tests, about fifteen seconds
 ```
 
 ## Design notes
